@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:karrito_app/core/constants/store_hierarchy.dart';
@@ -242,6 +244,97 @@ void main() {
         expect(find.text('Karrito'), findsOneWidget);
         expect(find.byIcon(Icons.home_rounded), findsOneWidget);
         expect(find.byIcon(Icons.local_cafe_rounded), findsOneWidget);
+      },
+    );
+
+    test(
+      '100% of all 12 stores and all active aisles have valid non-empty PNG assets on disk',
+      () {
+        const pngSignature = <int>[
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+        ];
+
+        void expectValidPng(String path, String label) {
+          final file = File(path);
+          expect(
+            file.existsSync(),
+            isTrue,
+            reason: 'Missing PNG asset "$path" for "$label"',
+          );
+          final bytes = file.readAsBytesSync();
+          expect(
+            bytes.length,
+            greaterThan(pngSignature.length),
+            reason: 'Empty PNG asset "$path" for "$label"',
+          );
+          expect(
+            bytes.sublist(0, pngSignature.length),
+            pngSignature,
+            reason: 'Corrupt/non-PNG signature in "$path" for "$label"',
+          );
+        }
+
+        for (final store in StoreHierarchy.storeOrder) {
+          final storePath = KarritoAssetIcon.assetPathFor(
+            KarritoAssetIconKind.store,
+            store,
+          );
+          expectValidPng(storePath, 'store:$store');
+
+          final aisles = StoreHierarchy.storeAisles[store] ?? const <String>[];
+          expect(aisles, isNotEmpty, reason: 'Store "$store" has no aisles');
+          for (final aisle in aisles) {
+            final aislePath = KarritoAssetIcon.assetPathFor(
+              KarritoAssetIconKind.aisle,
+              aisle,
+            );
+            expectValidPng(aislePath, 'aisle:$store -> $aisle');
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'renders real PNG Image widgets (no Material fallback Icon) for Limpieza, Ferretería, Farmacia, and all stores/aisles when manifest is loaded',
+      (WidgetTester tester) async {
+        final allPaths = <String>{
+          for (final store in StoreHierarchy.storeOrder) ...[
+            KarritoAssetIcon.assetPathFor(KarritoAssetIconKind.store, store),
+            for (final aisle
+                in StoreHierarchy.storeAisles[store] ?? const <String>[])
+              KarritoAssetIcon.assetPathFor(KarritoAssetIconKind.aisle, aisle),
+          ],
+        };
+        KarritoAssetRegistry.setKnownAssetsForTest(allPaths);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(
+              body: Row(
+                children: [
+                  KarritoAssetIcon.store('Limpieza'),
+                  KarritoAssetIcon.aisle('Baño'),
+                  KarritoAssetIcon.aisle('Fijaciones'),
+                  KarritoAssetIcon.aisle('Medicamentos'),
+                  KarritoAssetIcon.aisle('Sin TACC'),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Image), findsNWidgets(5));
+        expect(find.byType(Icon), findsNothing);
       },
     );
   });

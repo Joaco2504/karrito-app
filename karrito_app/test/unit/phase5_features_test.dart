@@ -2,13 +2,11 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:karrito_app/core/config/monetization_config.dart';
 import 'package:karrito_app/core/constants/store_hierarchy.dart';
-import 'package:karrito_app/core/theme/store_visuals.dart';
 import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/models/procesar_lista_response.dart';
 import 'package:karrito_app/data/repositories/shopping_repository.dart';
@@ -69,18 +67,10 @@ void main() {
           );
         }
 
-        // Verify custom brand logos and the 11 currently designed store icons exist.
-        // (`Limpieza` is pending custom PNG design and falls back cleanly to vector icon.)
+        // Verify custom brand logos and all 12 store icons + all active aisle icons exist.
         expect(File('assets/brand/logo_light.png').existsSync(), isTrue);
         expect(File('assets/brand/logo_dark.png').existsSync(), isTrue);
         for (final store in StoreHierarchy.storeOrder) {
-          if (store == 'Limpieza') {
-            expect(
-              StoreVisuals.forStore(store).icon,
-              Icons.cleaning_services_rounded,
-            );
-            continue;
-          }
           final slug = KarritoAssetIcon.slugify(store);
           final path = 'assets/icons/stores/$slug.png';
           expect(
@@ -88,6 +78,19 @@ void main() {
             isTrue,
             reason: 'Expected store PNG asset at $path for "$store"',
           );
+          for (final aisle
+              in StoreHierarchy.storeAisles[store] ?? const <String>[]) {
+            final aislePath = KarritoAssetIcon.assetPathFor(
+              KarritoAssetIconKind.aisle,
+              aisle,
+            );
+            expect(
+              File(aislePath).existsSync(),
+              isTrue,
+              reason:
+                  'Expected aisle PNG asset at $aislePath for "$store -> $aisle"',
+            );
+          }
         }
       },
     );
