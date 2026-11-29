@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../../core/config/monetization_config.dart';
+import '../../core/errors/error_reporter_service.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 
 /// Canonical Karrito subscription tier strings stored in `karrito.users_profile.plan_tier`.
 class KarritoPlanTier {
@@ -51,12 +53,16 @@ class SubscriptionActionOutcome {
     required this.succeeded,
     this.cancelled = false,
     this.message,
+    this.errorCode,
+    this.technicalDetail,
   });
 
   final String planTier;
   final bool succeeded;
   final bool cancelled;
   final String? message;
+  final String? errorCode;
+  final String? technicalDetail;
 }
 
 abstract interface class SubscriptionService {
@@ -157,8 +163,15 @@ class RevenueCatSubscriptionService implements SubscriptionService {
     try {
       final info = await Purchases.getCustomerInfo();
       return resolveTierFromEntitlements(info.entitlements.active.keys);
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('Karrito RevenueCat getCustomerInfo skipped: $e');
+      ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.planVerification,
+        action: 'revenuecat_get_customer_info',
+        explicitCode: KarritoErrorCatalog.pay04,
+        stackTrace: st,
+      );
       return null;
     }
   }
@@ -379,8 +392,15 @@ class RevenueCatSubscriptionService implements SubscriptionService {
       }
 
       return resolved;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('Karrito RevenueCat getOfferings fallback: $e');
+      ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.plansFetch,
+        action: 'revenuecat_get_offerings',
+        explicitCode: KarritoErrorCatalog.pay01,
+        stackTrace: st,
+      );
       return fallback;
     }
   }
@@ -440,19 +460,25 @@ class RevenueCatSubscriptionService implements SubscriptionService {
           cancelled: true,
         );
       }
-      return const SubscriptionActionOutcome(
+      return SubscriptionActionOutcome(
         planTier: KarritoPlanTier.free,
         succeeded: false,
-        message:
-            'No pudimos completar la suscripción con Google Play. Revisá tu medio de pago e intentá de nuevo.',
+        message: KarritoErrorCatalog.byCode(
+          KarritoErrorCatalog.pay02,
+        ).userMessage,
+        errorCode: KarritoErrorCatalog.pay02,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
       );
     } catch (e) {
       debugPrint('Karrito RevenueCat purchase error: $e');
-      return const SubscriptionActionOutcome(
+      return SubscriptionActionOutcome(
         planTier: KarritoPlanTier.free,
         succeeded: false,
-        message:
-            'No pudimos conectar con Google Play en este momento. Probá de nuevo en unos segundos.',
+        message: KarritoErrorCatalog.byCode(
+          KarritoErrorCatalog.pay02,
+        ).userMessage,
+        errorCode: KarritoErrorCatalog.pay02,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
       );
     }
   }
@@ -480,11 +506,14 @@ class RevenueCatSubscriptionService implements SubscriptionService {
       );
     } catch (e) {
       debugPrint('Karrito RevenueCat restore error: $e');
-      return const SubscriptionActionOutcome(
+      return SubscriptionActionOutcome(
         planTier: KarritoPlanTier.free,
         succeeded: false,
-        message:
-            'No pudimos revisar tus compras en Google Play ahora. Probá de nuevo cuando tengas mejor señal.',
+        message: KarritoErrorCatalog.byCode(
+          KarritoErrorCatalog.pay03,
+        ).userMessage,
+        errorCode: KarritoErrorCatalog.pay03,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
       );
     }
   }

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_strings.dart';
 import '../core/constants/store_hierarchy.dart';
+import '../core/errors/error_reporter_service.dart';
+import '../core/errors/karrito_error_catalog.dart';
 import '../data/local/app_database.dart';
 import '../data/models/procesar_lista_response.dart';
 import '../data/repositories/shopping_repository.dart';
@@ -197,10 +199,10 @@ class ShoppingUiState {
     this.isError = false,
     this.messageVersion = 0,
     this.interstitialTriggerVersion = 0,
-    this.diagnosticDialogTitle,
-    this.diagnosticDialogMessage,
-    this.diagnosticDialogTechnicalDetail,
-    this.diagnosticDialogVersion = 0,
+    this.errorDialogCode,
+    this.errorDialogTitle,
+    this.errorDialogMessage,
+    this.errorDialogVersion = 0,
     this.aiLimitDialogTitle,
     this.aiLimitDialogMessage,
     this.aiLimitDialogShowPlansButton = true,
@@ -217,10 +219,10 @@ class ShoppingUiState {
   final bool isError;
   final int messageVersion;
   final int interstitialTriggerVersion;
-  final String? diagnosticDialogTitle;
-  final String? diagnosticDialogMessage;
-  final String? diagnosticDialogTechnicalDetail;
-  final int diagnosticDialogVersion;
+  final String? errorDialogCode;
+  final String? errorDialogTitle;
+  final String? errorDialogMessage;
+  final int errorDialogVersion;
   final String? aiLimitDialogTitle;
   final String? aiLimitDialogMessage;
   final bool aiLimitDialogShowPlansButton;
@@ -238,10 +240,10 @@ class ShoppingUiState {
     bool? isError,
     int? messageVersion,
     int? interstitialTriggerVersion,
-    String? diagnosticDialogTitle,
-    String? diagnosticDialogMessage,
-    String? diagnosticDialogTechnicalDetail,
-    int? diagnosticDialogVersion,
+    String? errorDialogCode,
+    String? errorDialogTitle,
+    String? errorDialogMessage,
+    int? errorDialogVersion,
     String? aiLimitDialogTitle,
     String? aiLimitDialogMessage,
     bool? aiLimitDialogShowPlansButton,
@@ -262,15 +264,10 @@ class ShoppingUiState {
       messageVersion: messageVersion ?? this.messageVersion,
       interstitialTriggerVersion:
           interstitialTriggerVersion ?? this.interstitialTriggerVersion,
-      diagnosticDialogTitle:
-          diagnosticDialogTitle ?? this.diagnosticDialogTitle,
-      diagnosticDialogMessage:
-          diagnosticDialogMessage ?? this.diagnosticDialogMessage,
-      diagnosticDialogTechnicalDetail:
-          diagnosticDialogTechnicalDetail ??
-          this.diagnosticDialogTechnicalDetail,
-      diagnosticDialogVersion:
-          diagnosticDialogVersion ?? this.diagnosticDialogVersion,
+      errorDialogCode: errorDialogCode ?? this.errorDialogCode,
+      errorDialogTitle: errorDialogTitle ?? this.errorDialogTitle,
+      errorDialogMessage: errorDialogMessage ?? this.errorDialogMessage,
+      errorDialogVersion: errorDialogVersion ?? this.errorDialogVersion,
       aiLimitDialogTitle: aiLimitDialogTitle ?? this.aiLimitDialogTitle,
       aiLimitDialogMessage: aiLimitDialogMessage ?? this.aiLimitDialogMessage,
       aiLimitDialogShowPlansButton:
@@ -286,6 +283,8 @@ class ShoppingController extends Notifier<ShoppingUiState> {
 
   ShoppingRepository get _repo => ref.read(shoppingRepositoryProvider);
   SyncService get _sync => ref.read(syncServiceProvider);
+  ErrorReporterService get _errorReporter =>
+      ref.read(errorReporterServiceProvider);
 
   void _emitFeedback(String message, {bool isError = false}) {
     state = state.copyWith(
@@ -295,16 +294,66 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     );
   }
 
-  void _emitDiagnosticError({
-    required String title,
-    required String message,
-    required String technicalDetail,
+  void _syncErrorReporterContext() {
+    final auth = ref.read(authServiceProvider);
+    final client = ref.read(supabaseClientProvider);
+    final planTier = ref.read(effectivePlanTierProvider);
+    _errorReporter.updateSessionContext(
+      userId: auth.currentUserId,
+      planTier: planTier,
+      accessToken: client?.auth.currentSession?.accessToken,
+    );
+  }
+
+  KarritoResolvedError _reportAndShowError(
+    Object error, {
+    required KarritoErrorContext context,
+    required String action,
+    String? explicitCode,
+    String? extraTechnicalDetail,
+    String? customUserMessage,
+    StackTrace? stackTrace,
+    bool showDialog = true,
   }) {
-    state = state.copyWith(
-      diagnosticDialogTitle: title,
-      diagnosticDialogMessage: message,
-      diagnosticDialogTechnicalDetail: technicalDetail,
-      diagnosticDialogVersion: state.diagnosticDialogVersion + 1,
+    _syncErrorReporterContext();
+    final resolved = _errorReporter.recordAndReport(
+      error,
+      context: context,
+      action: action,
+      explicitCode: explicitCode,
+      extraTechnicalDetail: extraTechnicalDetail,
+      customUserMessage: customUserMessage,
+      stackTrace: stackTrace,
+    );
+    if (showDialog) {
+      state = state.copyWith(
+        errorDialogCode: resolved.code,
+        errorDialogTitle: resolved.userTitle,
+        errorDialogMessage: resolved.userMessage,
+        errorDialogVersion: state.errorDialogVersion + 1,
+      );
+    }
+    return resolved;
+  }
+
+  /// Punto de entrada público para errores de captura multimedia (voz, cámara,
+  /// galería o recetas) que ocurren antes de enviar la carga al controlador.
+  void reportMediaError(
+    Object error, {
+    required KarritoErrorContext context,
+    required String action,
+    String? explicitCode,
+    String? customUserMessage,
+    StackTrace? stackTrace,
+  }) {
+    _reportAndShowError(
+      error,
+      context: context,
+      action: action,
+      explicitCode: explicitCode,
+      customUserMessage: customUserMessage,
+      stackTrace: stackTrace,
+      showDialog: true,
     );
   }
 
@@ -321,8 +370,17 @@ class ShoppingController extends Notifier<ShoppingUiState> {
   void _triggerBackgroundSync() {
     if (!ref.read(isOnlineProvider)) return;
     unawaited(
-      _sync.syncAll().catchError((Object error) {
+      _sync.syncAll().catchError((Object error, StackTrace stack) {
         debugPrint('Karrito background sync ignored: $error');
+        if (ref.read(isOnlineProvider)) {
+          _reportAndShowError(
+            error,
+            context: KarritoErrorContext.sync,
+            action: 'backgroundSync',
+            stackTrace: stack,
+            showDialog: false,
+          );
+        }
       }),
     );
   }
@@ -380,11 +438,30 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         message: e.userMessage,
       );
       return false;
-    } on AiClassifierException catch (e) {
+    } on AiProRequiredException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.genericProcessingError, isError: true);
+    } on AiUserBannedException catch (e) {
+      _emitFeedback(e.userMessage, isError: true);
+      return false;
+    } on AiClassifierException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.textList,
+        action: 'addItems',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.textList,
+        action: 'addItems',
+        stackTrace: stack,
+      );
       return false;
     } finally {
       state = state.copyWith(isSubmitting: false);
@@ -453,14 +530,33 @@ class ShoppingController extends Notifier<ShoppingUiState> {
           message: e.userMessage,
         );
       }
-    } on AiClassifierException catch (e) {
+    } on AiProRequiredException catch (e) {
       if (userTriggered) {
         _emitFeedback(e.userMessage, isError: true);
       }
-    } catch (_) {
+    } on AiUserBannedException catch (e) {
       if (userTriggered) {
-        _emitFeedback(AppStrings.genericProcessingError, isError: true);
+        _emitFeedback(e.userMessage, isError: true);
       }
+    } on AiClassifierException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.textList,
+        action: 'reprocessPendingAi',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+        showDialog: userTriggered,
+      );
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.textList,
+        action: 'reprocessPendingAi',
+        stackTrace: stack,
+        showDialog: userTriggered,
+      );
     } finally {
       state = state.copyWith(isReprocessing: false);
     }
@@ -482,18 +578,15 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       if (userTriggered) {
         _emitFeedback(AppStrings.syncCompletedNotice);
       }
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('Karrito syncNow failed: $error');
-      if (userTriggered) {
-        final refCode = SupabaseSyncService.extractDiagnosticCode(error);
-        final msg = AppStrings.syncFailedWithRef(refCode);
-        _emitFeedback(msg, isError: true);
-        _emitDiagnosticError(
-          title: AppStrings.syncErrorDialogTitle,
-          message: msg,
-          technicalDetail: AuthService.formatTechnicalError(error),
-        );
-      }
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.sync,
+        action: 'syncNow',
+        stackTrace: stack,
+        showDialog: userTriggered,
+      );
     } finally {
       state = state.copyWith(isSyncing: false);
     }
@@ -562,25 +655,24 @@ class ShoppingController extends Notifier<ShoppingUiState> {
                 .select(remapped[currentActiveId]!);
           }
         }
-      } on AuthActionException catch (e) {
-        _emitFeedback(e.message, isError: true);
-        if (e.technicalDetails != null &&
-            e.technicalDetails!.trim().isNotEmpty) {
-          _emitDiagnosticError(
-            title: AppStrings.googleErrorDialogTitle,
-            message: e.message,
-            technicalDetail: e.technicalDetails!.trim(),
-          );
-        }
+      } on AuthActionException catch (e, stack) {
+        _reportAndShowError(
+          e,
+          context: KarritoErrorContext.googleAuth,
+          action: 'linkGoogleAccount',
+          explicitCode: e.errorCode,
+          extraTechnicalDetail: e.technicalDetails,
+          customUserMessage: e.message,
+          stackTrace: stack,
+        );
         return false;
-      } catch (error) {
-        final tech = AuthService.formatTechnicalError(error);
-        debugPrint('Karrito linkGoogleAccount auth error: $tech');
-        _emitFeedback(AppStrings.googleTokenError, isError: true);
-        _emitDiagnosticError(
-          title: AppStrings.googleErrorDialogTitle,
-          message: AppStrings.googleTokenError,
-          technicalDetail: tech,
+      } catch (error, stack) {
+        debugPrint('Karrito linkGoogleAccount auth error: $error');
+        _reportAndShowError(
+          error,
+          context: KarritoErrorContext.googleAuth,
+          action: 'linkGoogleAccount',
+          stackTrace: stack,
         );
         return false;
       }
@@ -589,15 +681,17 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         await _sync.syncAll();
         ref.read(accountStatusProvider.notifier).refresh();
         _emitFeedback(AppStrings.googleLinkedNotice);
-      } catch (syncError) {
-        final tech = AuthService.formatTechnicalError(syncError);
-        debugPrint('Karrito linkGoogleAccount post-link sync deferred: $tech');
+      } catch (syncError, stack) {
+        debugPrint(
+          'Karrito linkGoogleAccount post-link sync deferred: $syncError',
+        );
         ref.read(accountStatusProvider.notifier).refresh();
-        _emitFeedback(AppStrings.googleLinkedSyncPendingNotice);
-        _emitDiagnosticError(
-          title: AppStrings.syncErrorDialogTitle,
-          message: AppStrings.googleLinkedSyncPendingNotice,
-          technicalDetail: tech,
+        _reportAndShowError(
+          syncError,
+          context: KarritoErrorContext.sync,
+          action: 'linkGoogleAccount.postSync',
+          customUserMessage: AppStrings.googleLinkedSyncPendingNotice,
+          stackTrace: stack,
         );
       }
       return true;
@@ -632,8 +726,16 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       );
 
       _emitFeedback(AppStrings.signedOutNotice);
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('Karrito signOutToGuest warning: $error');
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.signOut,
+        action: 'signOutToGuest',
+        explicitCode: KarritoErrorCatalog.auth05,
+        stackTrace: stack,
+        showDialog: false,
+      );
       _emitFeedback(AppStrings.signedOutNotice);
     } finally {
       state = state.copyWith(isLinkingGoogle: false);
@@ -664,8 +766,13 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return null;
-    } catch (_) {
-      _emitFeedback(AppStrings.syncFailedError, isError: true);
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.liveShare,
+        action: 'enableLiveShare',
+        stackTrace: stack,
+      );
       return null;
     }
   }
@@ -685,8 +792,13 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.syncFailedError, isError: true);
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.liveShare,
+        action: 'stopLiveShare',
+        stackTrace: stack,
+      );
       return false;
     }
   }
@@ -706,8 +818,13 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.syncFailedError, isError: true);
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.liveShare,
+        action: 'leaveSharedList',
+        stackTrace: stack,
+      );
       return false;
     }
   }
@@ -731,8 +848,15 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       return null;
     } on ShoppingActionException catch (e) {
       return e.message;
-    } catch (_) {
-      return AppStrings.syncFailedError;
+    } catch (error, stack) {
+      final resolved = _reportAndShowError(
+        error,
+        context: KarritoErrorContext.liveShare,
+        action: 'joinSharedListByCode',
+        stackTrace: stack,
+        showDialog: false,
+      );
+      return '${resolved.userMessage} (${resolved.code})';
     }
   }
 
@@ -783,6 +907,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.localDb,
+        action: 'updateItem',
+        stackTrace: stack,
+      );
+      return false;
     }
   }
 
@@ -808,6 +940,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       return true;
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.localDb,
+        action: 'saveShoppingExpenses',
+        stackTrace: stack,
+      );
       return false;
     }
   }
@@ -855,11 +995,30 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         message: e.userMessage,
       );
       return false;
-    } on AiClassifierException catch (e) {
+    } on AiProRequiredException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.genericProcessingError, isError: true);
+    } on AiUserBannedException catch (e) {
+      _emitFeedback(e.userMessage, isError: true);
+      return false;
+    } on AiClassifierException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.voice,
+        action: 'addItemsFromVoicePayload',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.voice,
+        action: 'addItemsFromVoicePayload',
+        stackTrace: stack,
+      );
       return false;
     } finally {
       state = state.copyWith(isSubmitting: false);
@@ -897,11 +1056,30 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         message: e.userMessage,
       );
       return false;
-    } on AiClassifierException catch (e) {
+    } on AiProRequiredException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.genericProcessingError, isError: true);
+    } on AiUserBannedException catch (e) {
+      _emitFeedback(e.userMessage, isError: true);
+      return false;
+    } on AiClassifierException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.photo,
+        action: 'addItemsFromImagePayload',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.photo,
+        action: 'addItemsFromImagePayload',
+        stackTrace: stack,
+      );
       return false;
     } finally {
       state = state.copyWith(isSubmitting: false);
@@ -939,11 +1117,30 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         message: e.userMessage,
       );
       return false;
-    } on AiClassifierException catch (e) {
+    } on AiProRequiredException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
-    } catch (_) {
-      _emitFeedback(AppStrings.genericProcessingError, isError: true);
+    } on AiUserBannedException catch (e) {
+      _emitFeedback(e.userMessage, isError: true);
+      return false;
+    } on AiClassifierException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.recipe,
+        action: 'importRecipeOrProjectText',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.recipe,
+        action: 'importRecipeOrProjectText',
+        stackTrace: stack,
+      );
       return false;
     } finally {
       state = state.copyWith(isSubmitting: false);
@@ -1001,11 +1198,32 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       if (outcome.succeeded) {
         await _repo.updatePreferences(planTier: outcome.planTier);
         unawaited(_sync.refreshAccountPlanAndConfig());
+        if (outcome.message != null) {
+          _emitFeedback(outcome.message!, isError: false);
+        }
+        return true;
       }
-      if (!outcome.cancelled && outcome.message != null) {
-        _emitFeedback(outcome.message!, isError: !outcome.succeeded);
+      // Voluntary cancellation in Google Play Billing stays silent.
+      if (outcome.cancelled) {
+        return false;
       }
-      return outcome.succeeded;
+      _reportAndShowError(
+        outcome.technicalDetail ?? outcome.message ?? 'Purchase failed',
+        context: KarritoErrorContext.purchase,
+        action: 'purchaseMonthlyPlan',
+        explicitCode: outcome.errorCode ?? KarritoErrorCatalog.pay02,
+        extraTechnicalDetail: outcome.technicalDetail,
+        customUserMessage: outcome.message,
+      );
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.purchase,
+        action: 'purchaseMonthlyPlan',
+        stackTrace: stack,
+      );
+      return false;
     } finally {
       state = state.copyWith(isProcessingSubscription: false);
     }
@@ -1021,10 +1239,30 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       if (outcome.succeeded) {
         await _repo.updatePreferences(planTier: outcome.planTier);
         unawaited(_sync.refreshAccountPlanAndConfig());
+        if (outcome.message != null) {
+          _emitFeedback(outcome.message!, isError: false);
+        }
+        return;
       }
-      if (outcome.message != null) {
-        _emitFeedback(outcome.message!, isError: !outcome.succeeded);
+      if (outcome.errorCode != null) {
+        _reportAndShowError(
+          outcome.technicalDetail ?? outcome.message ?? 'Restore failed',
+          context: KarritoErrorContext.restorePurchases,
+          action: 'restorePurchases',
+          explicitCode: outcome.errorCode,
+          extraTechnicalDetail: outcome.technicalDetail,
+          customUserMessage: outcome.message,
+        );
+      } else if (outcome.message != null) {
+        _emitFeedback(outcome.message!, isError: false);
       }
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.restorePurchases,
+        action: 'restorePurchases',
+        stackTrace: stack,
+      );
     } finally {
       state = state.copyWith(isProcessingSubscription: false);
     }
@@ -1057,10 +1295,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       await refreshPlanAndAds();
       ref.read(accountStatusProvider.notifier).refresh();
       _emitFeedback(AppStrings.pullToRefreshCompletedNotice);
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('Karrito pull-to-refresh failed: $error');
-      final refCode = SupabaseSyncService.extractDiagnosticCode(error);
-      _emitFeedback(AppStrings.syncFailedWithRef(refCode), isError: true);
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.sync,
+        action: 'refreshFromPull',
+        stackTrace: stack,
+      );
     }
   }
 
@@ -1082,13 +1324,26 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       ref.read(accountStatusProvider.notifier).refresh();
       _emitFeedback(AppStrings.accountDeletedNotice);
       return true;
-    } on AuthActionException catch (e) {
-      _emitFeedback(e.message, isError: true);
+    } on AuthActionException catch (e, stack) {
+      _reportAndShowError(
+        e,
+        context: KarritoErrorContext.profile,
+        action: 'deleteAccountAndWipeData',
+        explicitCode: e.errorCode ?? KarritoErrorCatalog.auth03,
+        extraTechnicalDetail: e.technicalDetails,
+        customUserMessage: e.message,
+        stackTrace: stack,
+      );
       return false;
-    } catch (_) {
-      _emitFeedback(
-        'No pudimos eliminar tu cuenta ahora. Probá de nuevo en unos segundos.',
-        isError: true,
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.profile,
+        action: 'deleteAccountAndWipeData',
+        explicitCode: KarritoErrorCatalog.auth03,
+        customUserMessage:
+            'No pudimos eliminar tu cuenta ahora. Probá de nuevo en unos segundos.',
+        stackTrace: stack,
       );
       return false;
     } finally {
@@ -1135,6 +1390,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.localDb,
+        action: 'createList',
+        stackTrace: stack,
+      );
+      return false;
     }
   }
 
@@ -1146,6 +1409,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.localDb,
+        action: 'renameList',
+        stackTrace: stack,
+      );
+      return false;
     }
   }
 
@@ -1156,6 +1427,14 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       return true;
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
+      return false;
+    } catch (error, stack) {
+      _reportAndShowError(
+        error,
+        context: KarritoErrorContext.localDb,
+        action: 'deleteList',
+        stackTrace: stack,
+      );
       return false;
     }
   }

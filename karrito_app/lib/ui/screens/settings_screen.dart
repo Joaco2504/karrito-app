@@ -12,6 +12,7 @@ import '../widgets/profile_avatar_widget.dart';
 import 'guide_faq_screen.dart';
 import 'monthly_expenses_screen.dart';
 import 'plans_screen.dart';
+import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -695,6 +696,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                                 child: const Text(
                                   AppStrings.settingsViewGuideButton,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Divider(height: 1),
+                        ),
+                        Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: karritoColors.accentContainer,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.support_agent_rounded,
+                                size: 19,
+                                color: karritoColors.accentSoft,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    AppStrings.settingsSupportTitle,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    AppStrings.settingsSupportSubtitle,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: karritoColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            KarritoBounceButton(
+                              child: OutlinedButton(
+                                onPressed: () {
+                                  SupportScreen.open(context);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 40),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                ),
+                                child: const Text(
+                                  AppStrings.settingsSupportButton,
                                 ),
                               ),
                             ),

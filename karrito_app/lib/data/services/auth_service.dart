@@ -5,10 +5,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_config.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 
 class AuthActionException implements Exception {
-  const AuthActionException(this.message, {this.technicalDetails});
+  const AuthActionException(
+    this.message, {
+    this.errorCode,
+    this.technicalDetails,
+  });
   final String message;
+  final String? errorCode;
   final String? technicalDetails;
 
   @override
@@ -213,6 +219,7 @@ class AuthService {
     if (serverClientId.isEmpty) {
       throw const AuthActionException(
         AppStrings.googleTokenError,
+        errorCode: KarritoErrorCatalog.auth01,
         technicalDetails:
             'Missing SupabaseConfig.googleWebClientId (client_type: 3).',
       );
@@ -268,6 +275,7 @@ class AuthService {
     if (client == null) {
       throw const AuthActionException(
         AppStrings.googleOfflineError,
+        errorCode: KarritoErrorCatalog.net01,
         technicalDetails: 'SupabaseClient is null (not initialized).',
       );
     }
@@ -291,6 +299,7 @@ class AuthService {
         );
         throw AuthActionException(
           AppStrings.googleTokenError,
+          errorCode: KarritoErrorCatalog.auth01,
           technicalDetails:
               'GoogleSignIn returned empty idToken for ${googleUser.email}.',
         );
@@ -348,6 +357,7 @@ class AuthService {
       if (newUser == null) {
         throw const AuthActionException(
           AppStrings.googleTokenError,
+          errorCode: KarritoErrorCatalog.auth02,
           technicalDetails:
               'Supabase auth.currentUser remained null after Google ID token exchange.',
         );
@@ -374,14 +384,16 @@ class AuthService {
       final tech = await _appendRuntimeSigningInfo(formatTechnicalError(e));
       debugPrint('Karrito $tech');
       throw AuthActionException(
-        AppStrings.googleTokenError,
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.auth01).userMessage,
+        errorCode: KarritoErrorCatalog.auth01,
         technicalDetails: tech,
       );
     } on PlatformException catch (e) {
       final tech = await _appendRuntimeSigningInfo(formatTechnicalError(e));
       debugPrint('Karrito Google sign-in $tech');
       throw AuthActionException(
-        AppStrings.googleTokenError,
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.auth01).userMessage,
+        errorCode: KarritoErrorCatalog.auth01,
         technicalDetails: tech,
       );
     } on AuthActionException {
@@ -400,15 +412,20 @@ class AuthService {
           displayName: extractDisplayNameFromMetadata(activeUser.userMetadata),
         );
       }
+      final resolvedCode = isLinkFallbackException(e)
+          ? KarritoErrorCatalog.auth04
+          : KarritoErrorCatalog.auth02;
       throw AuthActionException(
-        AppStrings.googleTokenError,
+        KarritoErrorCatalog.byCode(resolvedCode).userMessage,
+        errorCode: resolvedCode,
         technicalDetails: tech,
       );
     } catch (e) {
       final tech = formatTechnicalError(e);
       debugPrint('Karrito unexpected Google sign-in error: $tech');
       throw AuthActionException(
-        AppStrings.googleTokenError,
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.auth01).userMessage,
+        errorCode: KarritoErrorCatalog.auth01,
         technicalDetails: tech,
       );
     }

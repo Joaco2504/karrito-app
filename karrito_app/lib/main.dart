@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/constants/app_strings.dart';
+import 'core/errors/error_reporter_service.dart';
+import 'core/errors/karrito_error_catalog.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
 import 'data/services/subscription_service.dart';
@@ -17,19 +18,44 @@ import 'providers/shopping_providers.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/plans_screen.dart';
 import 'ui/screens/shopping_list_screen.dart';
+import 'ui/screens/support_screen.dart';
 import 'ui/widgets/karrito_asset_icon.dart';
 import 'ui/widgets/karrito_toast.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Never let an uncaught background SDK or framework error kill the UI loop.
+  // Never let an uncaught background SDK or framework error kill the UI loop,
+  // and silently register + report unexpected crashes under KRT-SYS-99.
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
     debugPrint('Karrito FlutterError: ${details.exceptionAsString()}');
+    try {
+      ErrorReporterService.instance.recordAndReport(
+        details.exception,
+        context: KarritoErrorContext.general,
+        action: 'FlutterError.onError',
+        explicitCode: KarritoErrorCatalog.sys99,
+        extraTechnicalDetail: details.context?.toDescription(),
+        stackTrace: details.stack,
+      );
+    } catch (_) {
+      // Never allow error reporting to recurse.
+    }
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
     debugPrint('Karrito unhandled async error: $error');
+    try {
+      ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.general,
+        action: 'PlatformDispatcher.onError',
+        explicitCode: KarritoErrorCatalog.sys99,
+        stackTrace: stack,
+      );
+    } catch (_) {
+      // Never allow error reporting to recurse.
+    }
     return true;
   };
 
@@ -313,20 +339,25 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     return KarritoToastType.success;
   }
 
-  Future<void> _showDiagnosticErrorDialog({
+  Future<void> _showErrorCodeDialog({
+    required String code,
     required String title,
     required String message,
-    required String technicalDetail,
   }) async {
     final navContext = _navigatorKey.currentContext;
     if (navContext == null || !mounted) return;
 
-    await showDialog<void>(
+    final openSupport = await showDialog<bool>(
       context: navContext,
       builder: (dialogContext) {
         final theme = Theme.of(dialogContext);
         final karritoColors = theme.extension<KarritoColors>()!;
         return AlertDialog(
+          icon: Icon(
+            Icons.error_outline_rounded,
+            size: 28,
+            color: theme.colorScheme.error,
+          ),
           title: Text(title),
           content: SingleChildScrollView(
             child: Column(
@@ -334,28 +365,37 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(message, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 12),
-                Text(
-                  AppStrings.errorTechnicalDetailLabel,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: karritoColors.textSecondary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
                   decoration: BoxDecoration(
                     color: karritoColors.fieldSurface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: karritoColors.border),
                   ),
-                  child: SelectableText(
-                    technicalDetail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
-                      height: 1.35,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.tag_rounded,
+                        size: 16,
+                        color: karritoColors.textSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Código: $code',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: karritoColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -363,28 +403,28 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
           ),
           actions: [
             TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: technicalDetail));
-                if (!mounted) return;
-                final overlay = _navigatorKey.currentState?.overlay;
-                if (overlay != null) {
-                  KarritoToast.showInOverlay(
-                    overlay,
-                    message: AppStrings.diagnosticCopiedNotice,
-                    type: KarritoToastType.info,
-                  );
-                }
-              },
-              child: const Text(AppStrings.copyDiagnosticButton),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(AppStrings.closeDialogButton),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text(AppStrings.closeDialogButton),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: karritoColors.accent,
+                foregroundColor: karritoColors.onAccent,
+              ),
+              child: const Text(AppStrings.contactSupportButton),
             ),
           ],
         );
       },
     );
+
+    if (openSupport == true && mounted) {
+      final latestContext = _navigatorKey.currentContext;
+      if (latestContext != null && latestContext.mounted) {
+        await SupportScreen.open(latestContext, initialErrorCode: code);
+      }
+    }
   }
 
   Future<void> _showAiLimitDialog({
@@ -402,7 +442,7 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
         final karritoColors = theme.extension<KarritoColors>()!;
         return AlertDialog(
           icon: Icon(
-            Icons.auto_awesome_rounded,
+            Icons.info_outline_rounded,
             size: 28,
             color: karritoColors.accentSoft,
           ),
@@ -435,6 +475,19 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     }
   }
 
+  void _syncErrorReporterSession() {
+    final account = ref.read(accountStatusProvider);
+    final planTier = ref.read(effectivePlanTierProvider);
+    final client = ref.read(supabaseClientProvider);
+    ref
+        .read(errorReporterServiceProvider)
+        .updateSessionContext(
+          userId: account.userId,
+          planTier: planTier,
+          accessToken: client?.auth.currentSession?.accessToken,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<ShoppingUiState>(shoppingControllerProvider, (previous, next) {
@@ -450,16 +503,18 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
           );
         }
       }
-      if (next.diagnosticDialogVersion != previous?.diagnosticDialogVersion &&
-          next.diagnosticDialogTechnicalDetail != null &&
+      if (next.errorDialogVersion != previous?.errorDialogVersion &&
+          next.errorDialogCode != null &&
           mounted) {
         unawaited(
-          _showDiagnosticErrorDialog(
+          _showErrorCodeDialog(
+            code: next.errorDialogCode!,
             title:
-                next.diagnosticDialogTitle ?? AppStrings.googleErrorDialogTitle,
+                next.errorDialogTitle ??
+                KarritoErrorCatalog.byCode(next.errorDialogCode!).userTitle,
             message:
-                next.diagnosticDialogMessage ?? AppStrings.googleTokenError,
-            technicalDetail: next.diagnosticDialogTechnicalDetail!,
+                next.errorDialogMessage ??
+                KarritoErrorCatalog.byCode(next.errorDialogCode!).userMessage,
           ),
         );
       }
@@ -474,6 +529,14 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
           ),
         );
       }
+    });
+
+    ref.listen<AccountStatus>(accountStatusProvider, (_, _) {
+      _syncErrorReporterSession();
+    });
+
+    ref.listen<String>(effectivePlanTierProvider, (_, _) {
+      _syncErrorReporterSession();
     });
 
     ref.listen<bool>(isOnlineProvider, (_, next) {

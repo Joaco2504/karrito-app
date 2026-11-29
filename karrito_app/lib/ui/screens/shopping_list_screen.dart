@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/constants/store_hierarchy.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/app_database.dart';
 import '../../data/services/ads_cascade_service.dart';
@@ -110,13 +111,30 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       await ref
           .read(shoppingControllerProvider.notifier)
           .addItemsFromImagePayload(payload);
-    } on MediaGuardException catch (e) {
+    } on MediaGuardException catch (e, stack) {
       if (mounted) {
-        KarritoToast.show(
-          context,
-          message: e.userMessage,
-          type: KarritoToastType.error,
-        );
+        ref
+            .read(shoppingControllerProvider.notifier)
+            .reportMediaError(
+              e,
+              context: KarritoErrorContext.photo,
+              action: 'pickAndCompressImage',
+              explicitCode: KarritoErrorCatalog.lst03,
+              customUserMessage: e.userMessage,
+              stackTrace: stack,
+            );
+      }
+    } catch (error, stack) {
+      if (mounted) {
+        ref
+            .read(shoppingControllerProvider.notifier)
+            .reportMediaError(
+              error,
+              context: KarritoErrorContext.photo,
+              action: 'pickAndCompressImage',
+              explicitCode: KarritoErrorCatalog.lst03,
+              stackTrace: stack,
+            );
       }
     }
   }
@@ -974,56 +992,36 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                                 context,
                                                               )
                                                         : null,
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .auto_awesome_rounded,
-                                                          size: 13,
-                                                          color: isExhausted
-                                                              ? colorScheme
-                                                                    .error
-                                                              : karritoColors
-                                                                    .accentSoft,
+                                                    child: Align(
+                                                      alignment:
+                                                          Alignment.centerLeft,
+                                                      child: Text(
+                                                        AppStrings.aiUsageAvailableLabel(
+                                                          aiUsage
+                                                              .remainingToday,
+                                                          aiUsage.dailyLimit,
                                                         ),
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        Flexible(
-                                                          child: Text(
-                                                            AppStrings.aiUsageAvailableLabel(
-                                                              aiUsage
-                                                                  .remainingToday,
-                                                              aiUsage
-                                                                  .dailyLimit,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  isExhausted
+                                                                  ? FontWeight
+                                                                        .w800
+                                                                  : FontWeight
+                                                                        .w600,
+                                                              color:
+                                                                  statusColor,
+                                                              fontFeatures: const [
+                                                                FontFeature.tabularFigures(),
+                                                              ],
                                                             ),
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: theme
-                                                                .textTheme
-                                                                .labelSmall
-                                                                ?.copyWith(
-                                                                  fontSize: 11,
-                                                                  fontWeight:
-                                                                      isExhausted
-                                                                      ? FontWeight
-                                                                            .w800
-                                                                      : FontWeight
-                                                                            .w600,
-                                                                  color:
-                                                                      statusColor,
-                                                                  fontFeatures:
-                                                                      const [
-                                                                        FontFeature.tabularFigures(),
-                                                                      ],
-                                                                ),
-                                                          ),
-                                                        ),
-                                                      ],
+                                                      ),
                                                     ),
                                                   ),
                                                 ),

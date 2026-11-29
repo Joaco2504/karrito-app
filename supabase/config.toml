@@ -433,3 +433,6 @@ verify_jwt = true
 
 [functions.revenuecat-webhook]
 verify_jwt = false
+
+[functions.reportar-error]
+verify_jwt = false

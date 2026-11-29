@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:karrito_app/core/constants/app_strings.dart';
+import 'package:karrito_app/core/errors/karrito_error_catalog.dart';
 import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/models/procesar_lista_response.dart';
 import 'package:karrito_app/data/repositories/shopping_repository.dart';
@@ -566,15 +566,17 @@ void main() {
     },
   );
 
-  test('extractDiagnosticCode formats concise reference codes cleanly', () {
-    expect(
-      SupabaseSyncService.extractDiagnosticCode(
-        const PostgrestException(message: 'rls', code: '42501'),
-      ),
-      '42501',
+  test('extractDiagnosticCode and KRT-SYNC-01 map Postgres errors cleanly', () {
+    const pgError = PostgrestException(message: 'rls', code: '42501');
+    expect(SupabaseSyncService.extractDiagnosticCode(pgError), '42501');
+    final resolved = KarritoErrorCatalog.classify(
+      pgError,
+      context: KarritoErrorContext.sync,
+      action: 'syncAll',
     );
-    expect(AppStrings.syncFailedWithRef('42501'), endsWith('(Ref: 42501)'));
-    expect(AppStrings.syncFailedWithRef(null), AppStrings.syncFailedError);
+    expect(resolved.code, KarritoErrorCatalog.sync01);
+    expect(resolved.userMessage, isNot(contains('42501')));
+    expect(resolved.userMessage, isNot(contains('PostgrestException')));
   });
 
   test('AuthService.isLinkFallbackException detects existing identities', () {

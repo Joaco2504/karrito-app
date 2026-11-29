@@ -9,6 +9,7 @@ import '../screens/guide_faq_screen.dart';
 import '../screens/monthly_expenses_screen.dart';
 import '../screens/plans_screen.dart';
 import '../screens/settings_screen.dart';
+import '../screens/support_screen.dart';
 import 'google_mark_icon.dart';
 import 'karrito_bounce_button.dart';
 import 'profile_avatar_widget.dart';
@@ -240,6 +241,19 @@ class ProfileMenuSheet extends ConsumerWidget {
               navigator.pop();
               navigator.push(
                 MaterialPageRoute<void>(builder: (_) => const GuideFaqScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          _ProfileActionTile(
+            icon: Icons.support_agent_rounded,
+            title: AppStrings.profileSupportOption,
+            subtitle: AppStrings.profileSupportSubtitle,
+            onTap: () {
+              final navigator = Navigator.of(context);
+              navigator.pop();
+              navigator.push(
+                MaterialPageRoute<void>(builder: (_) => const SupportScreen()),
               );
             },
           ),

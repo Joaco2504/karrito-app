@@ -107,6 +107,9 @@ class AppStrings {
       'Guía básica y preguntas frecuentes';
   static const String profileGuideFaqSubtitle =
       'Tutorial paso a paso y respuestas rápidas sobre Karrito.';
+  static const String profileSupportOption = 'Soporte';
+  static const String profileSupportSubtitle =
+      'Reportá un problema, enviá una consulta o sugerencia.';
   static const String profileSignOutOption = 'Cerrar sesión';
   static const String profileSignOutSubtitle =
       'Pasás a modo invitado sin borrar tus listas guardadas.';
@@ -283,21 +286,11 @@ class AppStrings {
       'No pudimos completar la verificación con Google. Probá de nuevo en unos segundos.';
   static const String googleErrorDialogTitle = 'Error al vincular con Google';
   static const String syncErrorDialogTitle = 'Error al sincronizar cuenta';
-  static const String errorTechnicalDetailLabel = 'Detalle técnico';
-  static const String copyDiagnosticButton = 'Copiar detalle';
-  static const String diagnosticCopiedNotice = 'Detalle técnico copiado.';
   static const String closeDialogButton = 'Cerrar';
   static const String syncCompletedNotice =
       'Sincronización completa con tu cuenta.';
   static const String syncFailedError =
       'No pudimos sincronizar ahora. Tus cambios siguen seguros en el teléfono y se suben cuando mejore la señal.';
-  static String syncFailedWithRef(String? refCode) {
-    final trimmed = refCode?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return syncFailedError;
-    }
-    return '$syncFailedError (Ref: $trimmed)';
-  }
 
   // Errors & feedback
   static const String emptyInputError =
@@ -329,17 +322,17 @@ class AppStrings {
       'Pantalla encendida desactivada.';
 
   static const String dailyLimitError =
-      'Alcanzaste los 3 usos con IA de hoy en el Plan Gratis. Los productos frecuentes siguen sin límite, podés volver mañana o elegir un plan superior.';
-  static const String aiLimitDialogTitle = 'Llegaste al límite diario de IA';
+      'Alcanzaste los 3 armados automáticos de hoy en el Plan Gratis. Los productos frecuentes siguen sin límite, podés volver mañana o elegir un plan superior.';
+  static const String aiLimitDialogTitle = 'Llegaste al límite diario';
   static String aiLimitDialogBody({
     required int limit,
     required String planName,
     required bool canUpgrade,
   }) {
     if (canUpgrade) {
-      return 'Usaste tus $limit envíos con IA de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite, volver mañana o pasarte a un plan con más cupo diario.';
+      return 'Usaste tus $limit armados automáticos de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite, volver mañana o pasarte a un plan con más consultas disponibles.';
     }
-    return 'Usaste tus $limit envíos con IA de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite y mañana se renueva tu cupo.';
+    return 'Usaste tus $limit armados automáticos de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite y a las 00:00 se renueva tu cupo.';
   }
 
   static const String aiCharLimitDialogTitle =
@@ -351,16 +344,60 @@ class AppStrings {
     required bool canUpgrade,
   }) {
     if (canUpgrade) {
-      return 'Tu envío tiene $actualChars caracteres y el $planName permite hasta $maxChars caracteres por consulta con IA. Dividilo en partes más cortas o pasate a un plan superior.';
+      return 'Tu envío tiene $actualChars caracteres y el $planName permite hasta $maxChars caracteres por envío. Dividilo en partes más cortas o pasate a un plan superior.';
     }
-    return 'Tu envío tiene $actualChars caracteres y el tope por consulta con IA es de $maxChars caracteres. Dividilo en partes más cortas e intentá de nuevo.';
+    return 'Tu envío tiene $actualChars caracteres y el tope por envío es de $maxChars caracteres. Dividilo en partes más cortas e intentá de nuevo.';
   }
 
   static String aiUsageAvailableLabel(int remaining, int limit) =>
-      remaining <= 0
-      ? 'Sin usos de IA hoy (0/$limit)'
-      : 'IA hoy: $remaining/$limit disponibles';
+      '${remaining < 0 ? 0 : remaining}/$limit disponibles';
   static const String viewPlansButton = 'Ver planes';
+
+  // Basic guide counters explanation
+  static const String guideCountersSectionTitle = 'Contadores de carga';
+  static const String guideAvailableCounterTitle =
+      'Qué indica "X/Y disponibles"';
+  static const String guideAvailableCounterBody =
+      'Muestra cuántos armados automáticos de lista te quedan hoy según tu plan: 3 por día en Plan Gratis, 15 en Plan Básico y 50 en Plan Pro. Se renuevan todos los días a las 00:00 y nunca se descuentan cuando agregás productos desde Frecuentes ni al editar o tildar ítems.';
+  static const String guideCharCounterTitle =
+      'Qué indica el contador de caracteres';
+  static const String guideCharCounterBody =
+      'Muestra el largo del texto que escribiste frente al tope permitido por envío de texto o receta según tu plan: hasta 500 caracteres en Gratis, 1.500 en Básico y 3.000 en Pro.';
+
+  // Support screen & friendly error dialog
+  static const String supportScreenTitle = 'Soporte';
+  static const String supportIntro =
+      'Contanos qué pasó o qué necesitás. Adjuntamos automáticamente la versión de Karrito y los datos básicos de tu equipo para ayudarte más rápido.';
+  static const String supportReasonLabel = 'Motivo';
+  static const String supportReasonSheetTitle = 'Elegí el motivo';
+  static const List<String> supportReasons = <String>[
+    'Error en la aplicación',
+    'Problema con mi cuenta',
+    'Consulta sobre suscripción',
+    'Sugerencia',
+  ];
+  static const String supportErrorCodeLabel = 'Código de error (opcional)';
+  static const String supportErrorCodeHint = 'Ej: KRT-AUTH-01';
+  static const String supportDescriptionLabel = 'Contanos qué estabas haciendo';
+  static const String supportDescriptionHint =
+      'Describí brevemente el problema o tu consulta...';
+  static const String supportDescriptionRequiredError =
+      'Escribí una breve descripción para que podamos ayudarte.';
+  static const String supportSubmitButton = 'Enviar reporte';
+  static const String supportSendingLabel = 'Enviando reporte...';
+  static const String supportSentSuccessNotice =
+      'Recibimos tu reporte. Gracias por avisarnos.';
+  static const String supportFallbackNotice =
+      'No pudimos enviar el reporte al servidor en este momento. Podés mandarnos los mismos datos por correo tocando el botón de abajo.';
+  static const String supportSendEmailButton = 'Enviar por correo';
+  static const String supportEmailLaunchError =
+      'No encontramos una app de correo disponible. Podés escribirnos directo a jooako7@gmail.com.';
+  static const String contactSupportButton = 'Contactar soporte';
+  static const String supportEmailAddress = 'jooako7@gmail.com';
+  static const String settingsSupportTitle = 'Soporte y reportes';
+  static const String settingsSupportSubtitle =
+      'Avisanos ante un error o enviá consultas sobre tu cuenta o plan.';
+  static const String settingsSupportButton = 'Abrir soporte';
   static const String networkFallbackError =
       'No pudimos conectarnos con el servidor en este momento. Guardamos tus productos en el teléfono para no perderlos.';
   static const String genericProcessingError =
@@ -516,7 +553,7 @@ class AppStrings {
   static const String scanGallerySubtitle =
       'Seleccioná una captura de pantalla o foto guardada.';
   static const String proMediaOfflineError =
-      'Necesitás conexión a internet para procesar audios, fotos o recetas con IA. Probá de nuevo cuando vuelva la señal.';
+      'Necesitás conexión a internet para procesar audios, fotos o recetas automáticamente. Probá de nuevo cuando vuelva la señal.';
   static const String importRecipeButton = 'Recetas';
   static const String importRecipeBannerSubtitle =
       'Pasá de una comida o foto a paquetes reales del súper';

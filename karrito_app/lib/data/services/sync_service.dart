@@ -648,14 +648,10 @@ class SupabaseSyncService implements SyncService {
       throw const ShoppingActionException(AppStrings.liveOfflineError);
     } on PostgrestException catch (e) {
       _logPostgrestError('enableLiveShare', e);
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } on AuthException catch (e) {
       _logAuthError('enableLiveShare', e);
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } catch (e) {
       final lower = e.toString().toLowerCase();
       if (lower.contains('socket') ||
@@ -663,7 +659,7 @@ class SupabaseSyncService implements SyncService {
           lower.contains('network')) {
         throw const ShoppingActionException(AppStrings.liveOfflineError);
       }
-      throw const ShoppingActionException(AppStrings.syncFailedError);
+      rethrow;
     }
   }
 
@@ -705,14 +701,10 @@ class SupabaseSyncService implements SyncService {
       throw const ShoppingActionException(AppStrings.liveOfflineError);
     } on PostgrestException catch (e) {
       _logPostgrestError('stopLiveShare', e);
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } on AuthException catch (e) {
       _logAuthError('stopLiveShare', e);
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } catch (e) {
       final lower = e.toString().toLowerCase();
       if (lower.contains('socket') ||
@@ -720,7 +712,7 @@ class SupabaseSyncService implements SyncService {
           lower.contains('network')) {
         throw const ShoppingActionException(AppStrings.liveOfflineError);
       }
-      throw const ShoppingActionException(AppStrings.syncFailedError);
+      rethrow;
     }
   }
 
@@ -826,17 +818,14 @@ class SupabaseSyncService implements SyncService {
     } on PostgrestException catch (e) {
       _logPostgrestError('joinSharedListByCode', e);
       final msg = e.message.trim();
-      if (msg.isNotEmpty) {
+      // Preserve explicit Spanish business validation raised by the RPC (P0001).
+      if (e.code == 'P0001' && msg.isNotEmpty) {
         throw ShoppingActionException(msg);
       }
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } on AuthException catch (e) {
       _logAuthError('joinSharedListByCode', e);
-      throw ShoppingActionException(
-        AppStrings.syncFailedWithRef(extractDiagnosticCode(e)),
-      );
+      rethrow;
     } on SocketException {
       throw const ShoppingActionException(AppStrings.liveOfflineError);
     } catch (e) {
@@ -846,7 +835,7 @@ class SupabaseSyncService implements SyncService {
           lower.contains('network')) {
         throw const ShoppingActionException(AppStrings.liveOfflineError);
       }
-      throw const ShoppingActionException(AppStrings.syncFailedError);
+      rethrow;
     }
   }
 

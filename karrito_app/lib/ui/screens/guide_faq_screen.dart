@@ -109,13 +109,17 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                         color: karritoColors.accentSoft,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        AppStrings.guideTutorialSectionTitle.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: karritoColors.accentSoft,
+                      Expanded(
+                        child: Text(
+                          AppStrings.guideTutorialSectionTitle.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: karritoColors.accentSoft,
+                          ),
                         ),
                       ),
                     ],
@@ -129,7 +133,7 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                       560.0,
                     );
                     final imageHeight = imageWidth * (460 / 800);
-                    final cardHeight = imageHeight + (215 * textScale);
+                    final cardHeight = imageHeight + (235 * textScale);
 
                     return SizedBox(
                       height: cardHeight,
@@ -167,39 +171,50 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: karritoColors.accentContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                karritoColors.accentContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                step.icon,
+                                                size: 14,
+                                                color: karritoColors.accentSoft,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  step.badge,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: karritoColors
+                                                            .onAccentContainer,
+                                                      ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              step.icon,
-                                              size: 14,
-                                              color: karritoColors.accentSoft,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              step.badge,
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w800,
-                                                    color: karritoColors
-                                                        .onAccentContainer,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
                                       ),
-                                      const Spacer(),
+                                      const SizedBox(width: 8),
                                       Text(
                                         '${index + 1}/${_steps.length}',
                                         style: theme.textTheme.labelSmall
@@ -235,18 +250,23 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                                   const SizedBox(height: 12),
                                   Text(
                                     step.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.titleMedium
                                         ?.copyWith(fontWeight: FontWeight.w800),
                                   ),
                                   const SizedBox(height: 4),
                                   Expanded(
-                                    child: Text(
-                                      step.body,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: karritoColors.textSecondary,
-                                            height: 1.38,
-                                          ),
+                                    child: SingleChildScrollView(
+                                      child: Text(
+                                        step.body,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  karritoColors.textSecondary,
+                                              height: 1.38,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
@@ -327,6 +347,71 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.speed_rounded,
+                        size: 19,
+                        color: karritoColors.accentSoft,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          AppStrings.guideCountersSectionTitle.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: karritoColors.accentSoft,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  key: const ValueKey<String>('guide_counters_card'),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? karritoColors.aisleCardSurface
+                        : colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: karritoColors.border, width: 1),
+                    boxShadow: [
+                      BoxShadow(
+                        color: karritoColors.shadowTint,
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _GuideCounterRow(
+                        badgeText: 'X/Y disponibles',
+                        title: AppStrings.guideAvailableCounterTitle,
+                        body: AppStrings.guideAvailableCounterBody,
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Divider(height: 1),
+                      ),
+                      _GuideCounterRow(
+                        badgeText: '0/500 · 0/1500 · 0/3000',
+                        title: AppStrings.guideCharCounterTitle,
+                        body: AppStrings.guideCharCounterBody,
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 22),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -338,16 +423,20 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
                         color: karritoColors.accentSoft,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        AppStrings.faqSectionTitle.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: karritoColors.accentSoft,
+                      Expanded(
+                        child: Text(
+                          AppStrings.faqSectionTitle.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: karritoColors.accentSoft,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 9,
@@ -388,6 +477,67 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GuideCounterRow extends StatelessWidget {
+  const _GuideCounterRow({
+    required this.badgeText,
+    required this.title,
+    required this.body,
+  });
+
+  final String badgeText;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final karritoColors = theme.extension<KarritoColors>()!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: karritoColors.accentContainer,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                badgeText,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: karritoColors.onAccentContainer,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          body,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: karritoColors.textSecondary,
+            height: 1.44,
+          ),
+        ),
+      ],
     );
   }
 }

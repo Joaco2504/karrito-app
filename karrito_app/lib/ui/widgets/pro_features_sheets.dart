@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/config/monetization_config.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/errors/error_reporter_service.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/app_database.dart';
 import '../../data/models/procesar_lista_response.dart';
@@ -145,15 +147,31 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
           unawaited(_finishAndSend());
         }
       });
-    } on MediaGuardException catch (e) {
-      if (mounted) {
-        setState(() => _errorText = e.userMessage);
-      }
-    } catch (_) {
+    } on MediaGuardException catch (e, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.voice,
+        action: 'startVoiceRecording',
+        explicitCode: KarritoErrorCatalog.lst02,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(
-          () => _errorText =
-              'No pudimos abrir el micrófono ahora. Revisá los permisos del teléfono e intentá de nuevo.',
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
+        );
+      }
+    } catch (error, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.voice,
+        action: 'startVoiceRecording',
+        explicitCode: KarritoErrorCatalog.lst02,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        setState(
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
         );
       }
     }
@@ -182,21 +200,35 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
         return;
       }
       Navigator.of(context).pop(payload);
-    } on MediaGuardException catch (e) {
+    } on MediaGuardException catch (e, stack) {
       _isRecording = false;
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.voice,
+        action: 'stopVoiceRecording',
+        explicitCode: KarritoErrorCatalog.lst02,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isStopping = false;
-          _errorText = e.userMessage;
+          _errorText = '${resolved.userMessage} (${resolved.code})';
         });
       }
-    } catch (_) {
+    } catch (error, stack) {
       _isRecording = false;
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.voice,
+        action: 'stopVoiceRecording',
+        explicitCode: KarritoErrorCatalog.lst02,
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isStopping = false;
-          _errorText =
-              'No pudimos guardar ese dictado. Probá grabar de nuevo en unos segundos.';
+          _errorText = '${resolved.userMessage} (${resolved.code})';
         });
       }
     }
@@ -573,19 +605,34 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
           _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
         });
       }
-    } on AiClassifierException catch (e) {
+    } on AiClassifierException catch (e, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.recipe,
+        action: 'recipePreview',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
-          _errorText = e.userMessage;
+          _errorText = '${resolved.userMessage} (${resolved.code})';
           _showPlansActionOnError = false;
         });
       }
-    } catch (_) {
+    } catch (error, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.recipe,
+        action: 'recipePreview',
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
-          _errorText = AppStrings.genericProcessingError;
+          _errorText = '${resolved.userMessage} (${resolved.code})';
         });
       }
     }
@@ -598,14 +645,33 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
     EncodedImagePayload? payload;
     try {
       payload = await widget.mediaService.pickAndCompressImage(source);
-    } on MediaGuardException catch (e) {
+    } on MediaGuardException catch (e, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.photo,
+        action: 'recipePhotoPick',
+        explicitCode: KarritoErrorCatalog.lst03,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
       if (mounted) {
-        setState(() => _errorText = e.userMessage);
+        setState(
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
+        );
       }
       return;
-    } catch (_) {
+    } catch (error, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.photo,
+        action: 'recipePhotoPick',
+        explicitCode: KarritoErrorCatalog.lst03,
+        stackTrace: stack,
+      );
       if (mounted) {
-        setState(() => _errorText = AppStrings.genericProcessingError);
+        setState(
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
+        );
       }
       return;
     }
@@ -660,19 +726,34 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
           _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
         });
       }
-    } on AiClassifierException catch (e) {
+    } on AiClassifierException catch (e, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.recipe,
+        action: 'recipePreview',
+        explicitCode: e.errorCode,
+        extraTechnicalDetail: e.technicalDetail,
+        customUserMessage: e.userMessage,
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
-          _errorText = e.userMessage;
+          _errorText = '${resolved.userMessage} (${resolved.code})';
           _showPlansActionOnError = false;
         });
       }
-    } catch (_) {
+    } catch (error, stack) {
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        error,
+        context: KarritoErrorContext.recipe,
+        action: 'recipePreview',
+        stackTrace: stack,
+      );
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
-          _errorText = AppStrings.genericProcessingError;
+          _errorText = '${resolved.userMessage} (${resolved.code})';
         });
       }
     }
@@ -1021,14 +1102,6 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 13,
-                    color: widget.aiUsage!.isLimitReached
-                        ? colorScheme.error
-                        : karritoColors.accentSoft,
-                  ),
-                  const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       AppStrings.aiUsageAvailableLabel(
@@ -1045,6 +1118,7 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
                         color: widget.aiUsage!.isLimitReached
                             ? colorScheme.error
                             : karritoColors.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),

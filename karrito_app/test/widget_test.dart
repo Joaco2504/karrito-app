@@ -671,8 +671,11 @@ void main() {
       await tester.tap(find.byTooltip(AppStrings.profileMenuTooltip));
       await tester.pumpAndSettle();
       expect(find.text('Vecino de Belén'), findsOneWidget);
+      expect(find.text(AppStrings.profileSupportOption), findsOneWidget);
       expect(find.text(AppStrings.profileSignOutOption), findsOneWidget);
 
+      await tester.ensureVisible(find.text(AppStrings.profileSignOutOption));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(AppStrings.profileSignOutOption));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));

@@ -262,15 +262,14 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                               highlight: true,
                             ),
                             _PlanBenefitRow(
-                              icon: Icons.auto_awesome_rounded,
+                              icon: Icons.bolt_rounded,
                               text:
-                                  'Hasta ${proAi.dailyUses} usos de IA por día (${proAi.maxChars} caracteres por envío)',
+                                  'Hasta ${proAi.dailyUses} armados automáticos por día (${proAi.maxChars} caracteres por envío)',
                               highlight: true,
                             ),
                             const _PlanBenefitRow(
                               icon: Icons.mic_rounded,
-                              text:
-                                  'Dictado por voz con IA (armás tu lista hablando)',
+                              text: 'Dictado por voz (armás tu lista hablando)',
                             ),
                             const _PlanBenefitRow(
                               icon: Icons.document_scanner_rounded,
@@ -423,9 +422,9 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                         text: 'Hasta $basicMax listas activas simultáneas',
                       ),
                       _PlanBenefitRow(
-                        icon: Icons.auto_awesome_rounded,
+                        icon: Icons.bolt_rounded,
                         text:
-                            'Hasta ${basicAi.dailyUses} usos de IA por día (${basicAi.maxChars} caracteres por envío)',
+                            'Hasta ${basicAi.dailyUses} armados automáticos por día (${basicAi.maxChars} caracteres por envío)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,
@@ -512,7 +511,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                       _PlanBenefitRow(
                         icon: Icons.check_rounded,
                         text:
-                            'Hasta $freeMax listas activas y ${freeAi.dailyUses} usos de IA por día (${freeAi.maxChars} caracteres)',
+                            'Hasta $freeMax listas activas y ${freeAi.dailyUses} armados automáticos por día (${freeAi.maxChars} caracteres)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,

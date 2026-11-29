@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/config/monetization_config.dart';
 import '../../core/constants/store_hierarchy.dart';
+import '../../core/errors/error_reporter_service.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 
 part 'app_database.g.dart';
 
@@ -214,148 +216,159 @@ class AppDatabase extends _$AppDatabase {
         await _seedInitialData();
       },
       onUpgrade: (Migrator m, int from, int to) async {
-        if (from < 2) {
-          await _addColumnIfMissing(m, localLists, localLists.ownerId);
-          await _addColumnIfMissing(m, localLists, localLists.isShared);
-          await _addColumnIfMissing(m, localLists, localLists.shareCode);
-          await _addColumnIfMissing(m, localLists, localLists.isJoinedRemote);
-          await _addColumnIfMissing(
-            m,
-            localAisleOrder,
-            localAisleOrder.updatedAt,
+        try {
+          if (from < 2) {
+            await _addColumnIfMissing(m, localLists, localLists.ownerId);
+            await _addColumnIfMissing(m, localLists, localLists.isShared);
+            await _addColumnIfMissing(m, localLists, localLists.shareCode);
+            await _addColumnIfMissing(m, localLists, localLists.isJoinedRemote);
+            await _addColumnIfMissing(
+              m,
+              localAisleOrder,
+              localAisleOrder.updatedAt,
+            );
+            await _addColumnIfMissing(
+              m,
+              localAisleOrder,
+              localAisleOrder.syncStatus,
+            );
+            await _addColumnIfMissing(
+              m,
+              localLearnedItems,
+              localLearnedItems.displayName,
+            );
+            await _addColumnIfMissing(
+              m,
+              localLearnedItems,
+              localLearnedItems.syncStatus,
+            );
+            await _createTableIfMissing(m, localPendingDeletions);
+          }
+          if (from < 3) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.lastSyncedAt,
+            );
+            await _createPerformanceIndexes();
+          }
+          if (from < 4) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.soundEnabled,
+            );
+          }
+          if (from < 5) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.vibrationEnabled,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.avatarChoice,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.googlePhotoUrl,
+            );
+            await _seedAisleOrderOnly();
+          }
+          if (from < 6) {
+            await _addColumnIfMissing(m, localItems, localItems.price);
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.planTier,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.freeMaxLists,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.basicMaxLists,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.proMaxLists,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.monthlyBudgetArs,
+            );
+            await _createTableIfMissing(m, localCachedAds);
+            await _createTableIfMissing(m, localExpenseHistory);
+            await _createPhase5Indexes();
+          }
+          if (from < 7) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.remindersEnabled,
+            );
+          }
+          if (from < 8) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.dailyAiCount,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.lastAiDate,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.freeDailyAiLimit,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.basicDailyAiLimit,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.proDailyAiLimit,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.freeMaxAiChars,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.basicMaxAiChars,
+            );
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.proMaxAiChars,
+            );
+            // Seed the new "Limpieza" top-level store and its 5 aisles
+            // idempotently without disturbing legacy "Supermercado -> Limpieza" rows.
+            await _seedAisleOrderOnly();
+          }
+        } catch (e, st) {
+          ErrorReporterService.instance.recordAndReport(
+            e,
+            context: KarritoErrorContext.localMigration,
+            action: 'drift_upgrade_${from}_to_$to',
+            explicitCode: KarritoErrorCatalog.sync04,
+            stackTrace: st,
           );
-          await _addColumnIfMissing(
-            m,
-            localAisleOrder,
-            localAisleOrder.syncStatus,
-          );
-          await _addColumnIfMissing(
-            m,
-            localLearnedItems,
-            localLearnedItems.displayName,
-          );
-          await _addColumnIfMissing(
-            m,
-            localLearnedItems,
-            localLearnedItems.syncStatus,
-          );
-          await _createTableIfMissing(m, localPendingDeletions);
-        }
-        if (from < 3) {
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.lastSyncedAt,
-          );
-          await _createPerformanceIndexes();
-        }
-        if (from < 4) {
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.soundEnabled,
-          );
-        }
-        if (from < 5) {
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.vibrationEnabled,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.avatarChoice,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.googlePhotoUrl,
-          );
-          await _seedAisleOrderOnly();
-        }
-        if (from < 6) {
-          await _addColumnIfMissing(m, localItems, localItems.price);
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.planTier,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.freeMaxLists,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.basicMaxLists,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.proMaxLists,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.monthlyBudgetArs,
-          );
-          await _createTableIfMissing(m, localCachedAds);
-          await _createTableIfMissing(m, localExpenseHistory);
-          await _createPhase5Indexes();
-        }
-        if (from < 7) {
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.remindersEnabled,
-          );
-        }
-        if (from < 8) {
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.dailyAiCount,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.lastAiDate,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.freeDailyAiLimit,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.basicDailyAiLimit,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.proDailyAiLimit,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.freeMaxAiChars,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.basicMaxAiChars,
-          );
-          await _addColumnIfMissing(
-            m,
-            localPreferences,
-            localPreferences.proMaxAiChars,
-          );
-          // Seed the new "Limpieza" top-level store and its 5 aisles
-          // idempotently without disturbing legacy "Supermercado -> Limpieza" rows.
-          await _seedAisleOrderOnly();
+          rethrow;
         }
       },
       beforeOpen: (details) async {

@@ -6,13 +6,20 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_strings.dart';
+import '../../core/errors/karrito_error_catalog.dart';
 import '../../domain/services/item_text_parser.dart';
 import '../models/procesar_lista_response.dart';
 import 'auth_service.dart';
 
 sealed class AiClassifierException implements Exception {
-  const AiClassifierException(this.userMessage);
+  const AiClassifierException(
+    this.userMessage, {
+    this.errorCode,
+    this.technicalDetail,
+  });
   final String userMessage;
+  final String? errorCode;
+  final String? technicalDetail;
 
   @override
   String toString() => userMessage;
@@ -21,7 +28,12 @@ sealed class AiClassifierException implements Exception {
 class AiOfflineOrNetworkException extends AiClassifierException {
   const AiOfflineOrNetworkException([
     super.userMessage = AppStrings.networkFallbackError,
-  ]);
+    String? errorCode,
+    String? technicalDetail,
+  ]) : super(
+         errorCode: errorCode ?? KarritoErrorCatalog.net01,
+         technicalDetail: technicalDetail,
+       );
 }
 
 class AiQuotaExceededException extends AiClassifierException {
@@ -59,7 +71,11 @@ class AiProRequiredException extends AiClassifierException {
 }
 
 class AiProcessingException extends AiClassifierException {
-  const AiProcessingException(super.userMessage);
+  const AiProcessingException(
+    super.userMessage, {
+    super.errorCode,
+    super.technicalDetail,
+  });
 }
 
 abstract interface class AiClassifierService {
@@ -236,19 +252,31 @@ class SupabaseAiClassifierService implements AiClassifierService {
       final parsed = ProcesarListaResponse.fromJson(payload);
       _cache.put(cacheKey, parsed);
       return parsed;
-    } on TimeoutException {
-      throw const AiOfflineOrNetworkException();
-    } on SocketException {
-      throw const AiOfflineOrNetworkException();
+    } on TimeoutException catch (e) {
+      throw AiOfflineOrNetworkException(
+        AppStrings.networkFallbackError,
+        KarritoErrorCatalog.lst06,
+        KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
+    } on SocketException catch (e) {
+      throw AiOfflineOrNetworkException(
+        AppStrings.networkFallbackError,
+        KarritoErrorCatalog.net01,
+        KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     } on FunctionException catch (e) {
       if (e.status == 0) {
-        throw const AiOfflineOrNetworkException();
+        throw AiOfflineOrNetworkException(
+          AppStrings.networkFallbackError,
+          KarritoErrorCatalog.net01,
+          KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
       }
       final details = _tryNormalizeJsonMap(e.details);
       final code = details?['code']?.toString();
       final serverMessage = details?['error']?.toString().trim();
 
-      if (code == 'DAILY_LIMIT_REACHED' || e.status == 429) {
+      if (code == 'DAILY_LIMIT_REACHED') {
         final parsedLimit = int.tryParse(details?['limit']?.toString() ?? '');
         final parsedUsed = int.tryParse(details?['used']?.toString() ?? '');
         throw AiQuotaExceededException(
@@ -257,6 +285,14 @@ class SupabaseAiClassifierService implements AiClassifierService {
               : AppStrings.dailyLimitError,
           parsedLimit,
           parsedUsed,
+        );
+      }
+
+      if (e.status == 429) {
+        throw AiProcessingException(
+          KarritoErrorCatalog.byCode(KarritoErrorCatalog.net03).userMessage,
+          errorCode: KarritoErrorCatalog.net03,
+          technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
         );
       }
 
@@ -292,7 +328,7 @@ class SupabaseAiClassifierService implements AiClassifierService {
         throw AiUserBannedException(
           (serverMessage != null && serverMessage.isNotEmpty)
               ? serverMessage
-              : 'Tu cuenta no puede usar el asistente en este momento.',
+              : 'Tu cuenta no puede usar el ordenamiento automático en este momento.',
         );
       }
 
@@ -306,15 +342,29 @@ class SupabaseAiClassifierService implements AiClassifierService {
           _cache.put(cacheKey, recovered);
           return recovered;
         }
+        throw AiProcessingException(
+          KarritoErrorCatalog.byCode(KarritoErrorCatalog.auth02).userMessage,
+          errorCode: KarritoErrorCatalog.auth02,
+          technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
       }
 
+      final mappedCode = (e.status >= 500 && e.status <= 504)
+          ? KarritoErrorCatalog.net02
+          : (isRecipe ? KarritoErrorCatalog.lst04 : KarritoErrorCatalog.lst01);
       throw AiProcessingException(
         (serverMessage != null && serverMessage.isNotEmpty)
             ? serverMessage
-            : AppStrings.genericProcessingError,
+            : KarritoErrorCatalog.byCode(mappedCode).userMessage,
+        errorCode: mappedCode,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
       );
-    } on FormatException {
-      throw const AiProcessingException(AppStrings.genericProcessingError);
+    } on FormatException catch (e) {
+      throw AiProcessingException(
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.lst05).userMessage,
+        errorCode: KarritoErrorCatalog.lst05,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     } catch (e) {
       final lower = e.toString().toLowerCase();
       if (lower.contains('socket') ||
@@ -322,9 +372,19 @@ class SupabaseAiClassifierService implements AiClassifierService {
           lower.contains('network') ||
           lower.contains('connection') ||
           lower.contains('clientexception')) {
-        throw const AiOfflineOrNetworkException();
+        throw AiOfflineOrNetworkException(
+          AppStrings.networkFallbackError,
+          KarritoErrorCatalog.net01,
+          KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
       }
-      throw const AiProcessingException(AppStrings.genericProcessingError);
+      throw AiProcessingException(
+        AppStrings.genericProcessingError,
+        errorCode: isRecipe
+            ? KarritoErrorCatalog.lst04
+            : KarritoErrorCatalog.lst01,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     }
   }
 
@@ -358,6 +418,12 @@ class SupabaseAiClassifierService implements AiClassifierService {
   Future<ProcesarListaResponse> _invokeMediaPayload(
     Map<String, dynamic> body,
   ) async {
+    final isAudio = body.containsKey('audio_base64');
+    final isRecipe = body['is_recipe'] == true;
+    final defaultCode = isAudio
+        ? KarritoErrorCatalog.lst02
+        : (isRecipe ? KarritoErrorCatalog.lst04 : KarritoErrorCatalog.lst03);
+
     final hasSession = await _authService.ensureSignedInSilently();
     if (!hasSession || _client == null) {
       throw const AiOfflineOrNetworkException();
@@ -369,13 +435,25 @@ class SupabaseAiClassifierService implements AiClassifierService {
           .timeout(const Duration(seconds: 40));
       final payload = _normalizeJsonMap(response.data);
       return ProcesarListaResponse.fromJson(payload);
-    } on TimeoutException {
-      throw const AiOfflineOrNetworkException();
-    } on SocketException {
-      throw const AiOfflineOrNetworkException();
+    } on TimeoutException catch (e) {
+      throw AiOfflineOrNetworkException(
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.lst06).userMessage,
+        KarritoErrorCatalog.lst06,
+        KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
+    } on SocketException catch (e) {
+      throw AiOfflineOrNetworkException(
+        AppStrings.networkFallbackError,
+        KarritoErrorCatalog.net01,
+        KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     } on FunctionException catch (e) {
       if (e.status == 0) {
-        throw const AiOfflineOrNetworkException();
+        throw AiOfflineOrNetworkException(
+          AppStrings.networkFallbackError,
+          KarritoErrorCatalog.net01,
+          KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
       }
       final details = _tryNormalizeJsonMap(e.details);
       final code = details?['code']?.toString();
@@ -388,7 +466,7 @@ class SupabaseAiClassifierService implements AiClassifierService {
               : 'El dictado por voz y el escaneo de fotos están disponibles en el plan Pro.',
         );
       }
-      if (code == 'DAILY_LIMIT_REACHED' || e.status == 429) {
+      if (code == 'DAILY_LIMIT_REACHED') {
         final parsedLimit = int.tryParse(details?['limit']?.toString() ?? '');
         final parsedUsed = int.tryParse(details?['used']?.toString() ?? '');
         throw AiQuotaExceededException(
@@ -397,6 +475,14 @@ class SupabaseAiClassifierService implements AiClassifierService {
               : AppStrings.dailyLimitError,
           parsedLimit,
           parsedUsed,
+        );
+      }
+
+      if (e.status == 429) {
+        throw AiProcessingException(
+          KarritoErrorCatalog.byCode(KarritoErrorCatalog.net03).userMessage,
+          errorCode: KarritoErrorCatalog.net03,
+          technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
         );
       }
 
@@ -423,16 +509,33 @@ class SupabaseAiClassifierService implements AiClassifierService {
         throw AiUserBannedException(
           (serverMessage != null && serverMessage.isNotEmpty)
               ? serverMessage
-              : 'Tu cuenta no puede usar el asistente en este momento.',
+              : 'Tu cuenta no puede usar el ordenamiento automático en este momento.',
         );
       }
+      if (e.status == 401) {
+        throw AiProcessingException(
+          KarritoErrorCatalog.byCode(KarritoErrorCatalog.auth02).userMessage,
+          errorCode: KarritoErrorCatalog.auth02,
+          technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
+      }
+
+      final mappedCode = (e.status >= 500 && e.status <= 504)
+          ? KarritoErrorCatalog.net02
+          : defaultCode;
       throw AiProcessingException(
         (serverMessage != null && serverMessage.isNotEmpty)
             ? serverMessage
-            : AppStrings.genericProcessingError,
+            : KarritoErrorCatalog.byCode(mappedCode).userMessage,
+        errorCode: mappedCode,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
       );
-    } on FormatException {
-      throw const AiProcessingException(AppStrings.genericProcessingError);
+    } on FormatException catch (e) {
+      throw AiProcessingException(
+        KarritoErrorCatalog.byCode(KarritoErrorCatalog.lst05).userMessage,
+        errorCode: KarritoErrorCatalog.lst05,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     } catch (e) {
       final lower = e.toString().toLowerCase();
       if (lower.contains('socket') ||
@@ -440,9 +543,17 @@ class SupabaseAiClassifierService implements AiClassifierService {
           lower.contains('network') ||
           lower.contains('connection') ||
           lower.contains('clientexception')) {
-        throw const AiOfflineOrNetworkException();
+        throw AiOfflineOrNetworkException(
+          AppStrings.networkFallbackError,
+          KarritoErrorCatalog.net01,
+          KarritoErrorCatalog.formatTechnicalDetail(e),
+        );
       }
-      throw const AiProcessingException(AppStrings.genericProcessingError);
+      throw AiProcessingException(
+        KarritoErrorCatalog.byCode(defaultCode).userMessage,
+        errorCode: defaultCode,
+        technicalDetail: KarritoErrorCatalog.formatTechnicalDetail(e),
+      );
     }
   }
 

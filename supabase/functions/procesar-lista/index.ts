@@ -719,7 +719,7 @@ Deno.serve(async (req: Request) => {
       req,
       {
         error:
-          "Tu cuenta tiene el acceso bloqueado para ordenar listas con IA. Comunicate con soporte para revisar tu caso.",
+          "Tu cuenta tiene el acceso bloqueado para ordenar listas automáticamente. Comunicate con soporte para revisar tu caso.",
         code: "USER_BANNED",
       },
       403,
@@ -905,7 +905,7 @@ Deno.serve(async (req: Request) => {
       req,
       {
         error:
-          `Llegaste al tope de ${planDailyLimit} usos de IA por día de tu ${planLabel}. ${upgradeHint}`,
+          `Llegaste al tope de ${planDailyLimit} armados automáticos por día de tu ${planLabel}. ${upgradeHint}`,
         code: "DAILY_LIMIT_REACHED",
         limit: planDailyLimit,
         used: usedToday,

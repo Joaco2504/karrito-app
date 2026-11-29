@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/errors/error_reporter_service.dart';
 import '../data/local/app_database.dart';
 import '../data/repositories/shopping_repository.dart';
 import '../data/services/ads_cascade_service.dart';
@@ -66,6 +67,10 @@ final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
 
 final authServiceProvider = Provider<AuthService>((ref) {
   return AuthService(ref.watch(supabaseClientProvider));
+});
+
+final errorReporterServiceProvider = Provider<ErrorReporterService>((ref) {
+  return ErrorReporterService.instance;
 });
 
 final aiClassifierServiceProvider = Provider<AiClassifierService>((ref) {
