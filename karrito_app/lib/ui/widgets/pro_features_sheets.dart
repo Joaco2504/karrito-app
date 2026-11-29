@@ -462,18 +462,24 @@ class ImportRecipeSheet extends StatefulWidget {
     required this.mediaService,
     required this.onPreviewText,
     required this.onPreviewImage,
+    this.aiUsage,
+    this.onOpenPlans,
     super.key,
   });
 
   final MediaCaptureService mediaService;
   final RecipeTextPreviewCallback onPreviewText;
   final RecipeImagePreviewCallback onPreviewImage;
+  final AiUsageSnapshot? aiUsage;
+  final VoidCallback? onOpenPlans;
 
   static Future<ImportRecipeResult?> show({
     required BuildContext context,
     required MediaCaptureService mediaService,
     required RecipeTextPreviewCallback onPreviewText,
     required RecipeImagePreviewCallback onPreviewImage,
+    AiUsageSnapshot? aiUsage,
+    VoidCallback? onOpenPlans,
   }) {
     return showModalBottomSheet<ImportRecipeResult>(
       context: context,
@@ -484,6 +490,8 @@ class ImportRecipeSheet extends StatefulWidget {
         mediaService: mediaService,
         onPreviewText: onPreviewText,
         onPreviewImage: onPreviewImage,
+        aiUsage: aiUsage,
+        onOpenPlans: onOpenPlans,
       ),
     );
   }
@@ -501,6 +509,7 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
 
   final TextEditingController _controller = TextEditingController();
   String? _errorText;
+  bool _showPlansActionOnError = false;
   bool _isAnalyzing = false;
   List<ProcessedAiItem>? _previewItems;
   Set<int> _selectedIndices = <int>{};
@@ -548,11 +557,28 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
           _errorText = e.message;
         });
       }
+    } on AiQuotaExceededException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+          _errorText = e.userMessage;
+          _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
+        });
+      }
+    } on AiCharacterLimitExceededException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+          _errorText = e.userMessage;
+          _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
+        });
+      }
     } on AiClassifierException catch (e) {
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
           _errorText = e.userMessage;
+          _showPlansActionOnError = false;
         });
       }
     } catch (_) {
@@ -618,11 +644,28 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
           _errorText = e.message;
         });
       }
+    } on AiQuotaExceededException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+          _errorText = e.userMessage;
+          _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
+        });
+      }
+    } on AiCharacterLimitExceededException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+          _errorText = e.userMessage;
+          _showPlansActionOnError = widget.aiUsage?.canUpgrade ?? true;
+        });
+      }
     } on AiClassifierException catch (e) {
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
           _errorText = e.userMessage;
+          _showPlansActionOnError = false;
         });
       }
     } catch (_) {
@@ -966,11 +1009,66 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
                 hintText: AppStrings.importRecipeHint,
               ),
               onChanged: (_) {
-                if (_errorText != null) {
-                  setState(() => _errorText = null);
-                }
+                setState(() {
+                  if (_errorText != null) {
+                    _errorText = null;
+                    _showPlansActionOnError = false;
+                  }
+                });
               },
             ),
+            if (widget.aiUsage != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 13,
+                    color: widget.aiUsage!.isLimitReached
+                        ? colorScheme.error
+                        : karritoColors.accentSoft,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      AppStrings.aiUsageAvailableLabel(
+                        widget.aiUsage!.remainingToday,
+                        widget.aiUsage!.dailyLimit,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: widget.aiUsage!.isLimitReached
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: widget.aiUsage!.isLimitReached
+                            ? colorScheme.error
+                            : karritoColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_controller.text.trim().length}/${widget.aiUsage!.maxChars}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight:
+                          _controller.text.trim().length >
+                              widget.aiUsage!.maxChars
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color:
+                          _controller.text.trim().length >
+                              widget.aiUsage!.maxChars
+                          ? colorScheme.error
+                          : karritoColors.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1061,12 +1159,35 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
                   color: colorScheme.errorContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Text(
-                  _errorText!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      _errorText!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onErrorContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (_showPlansActionOnError &&
+                        widget.onOpenPlans != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenPlans!();
+                          },
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: colorScheme.onErrorContainer,
+                          ),
+                          child: const Text(AppStrings.viewPlansButton),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

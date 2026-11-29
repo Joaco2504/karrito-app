@@ -148,9 +148,14 @@ class KarritoAssetIcon extends StatelessWidget {
 /// `assets/brand/logo_dark.png` (dark theme) if bundled, and falls back
 /// seamlessly to the Electric Mercado icon + "Karrito" wordmark.
 class KarritoBrandLogo extends StatelessWidget {
-  const KarritoBrandLogo({super.key, this.height = 30});
+  const KarritoBrandLogo({
+    super.key,
+    this.height = 30,
+    this.alignment = Alignment.centerLeft,
+  });
 
   final double height;
+  final Alignment alignment;
 
   static const String lightAssetPath = 'assets/brand/logo_light.png';
   static const String darkAssetPath = 'assets/brand/logo_dark.png';
@@ -214,7 +219,7 @@ class KarritoBrandLogo extends StatelessWidget {
             assetPath,
             height: height,
             fit: BoxFit.contain,
-            alignment: Alignment.centerLeft,
+            alignment: alignment,
             filterQuality: FilterQuality.medium,
             semanticLabel: 'Karrito',
             errorBuilder: (_, _, _) => buildFallback(),

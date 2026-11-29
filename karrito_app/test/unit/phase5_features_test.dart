@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:karrito_app/core/config/monetization_config.dart';
 import 'package:karrito_app/core/constants/store_hierarchy.dart';
+import 'package:karrito_app/core/theme/store_visuals.dart';
 import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/models/procesar_lista_response.dart';
 import 'package:karrito_app/data/repositories/shopping_repository.dart';
@@ -66,10 +69,18 @@ void main() {
           );
         }
 
-        // Verify custom brand logos and store icons added by the user exist.
+        // Verify custom brand logos and the 11 currently designed store icons exist.
+        // (`Limpieza` is pending custom PNG design and falls back cleanly to vector icon.)
         expect(File('assets/brand/logo_light.png').existsSync(), isTrue);
         expect(File('assets/brand/logo_dark.png').existsSync(), isTrue);
         for (final store in StoreHierarchy.storeOrder) {
+          if (store == 'Limpieza') {
+            expect(
+              StoreVisuals.forStore(store).icon,
+              Icons.cleaning_services_rounded,
+            );
+            continue;
+          }
           final slug = KarritoAssetIcon.slugify(store);
           final path = 'assets/icons/stores/$slug.png';
           expect(
@@ -900,4 +911,448 @@ void main() {
       },
     );
   });
+
+  group('Plan-based AI daily limits, char caps & Drift v7 -> v8 Limpieza migration', () {
+    test(
+      'MonetizationConfig resolves configurable daily uses and char limits per plan and entitlement',
+      () {
+        expect(
+          MonetizationConfig.aiLimitsForPlan(KarritoPlanTier.free),
+          const AiPlanLimits(dailyUses: 3, maxChars: 500),
+        );
+        expect(
+          MonetizationConfig.aiLimitsForPlan(KarritoPlanTier.basic),
+          const AiPlanLimits(dailyUses: 15, maxChars: 1500),
+        );
+        expect(
+          MonetizationConfig.aiLimitsForPlan(
+            MonetizationConfig.entitlementBasic,
+          ),
+          const AiPlanLimits(dailyUses: 15, maxChars: 1500),
+        );
+        expect(
+          MonetizationConfig.aiLimitsForPlan(KarritoPlanTier.pro),
+          const AiPlanLimits(dailyUses: 50, maxChars: 3000),
+        );
+        expect(
+          MonetizationConfig.aiLimitsForPlan(MonetizationConfig.entitlementPro),
+          const AiPlanLimits(dailyUses: 50, maxChars: 3000),
+        );
+        expect(
+          MonetizationConfig.aiLimitsForPlan(
+            KarritoPlanTier.free,
+            freeDailyOverride: 7,
+            freeMaxCharsOverride: 800,
+          ),
+          const AiPlanLimits(dailyUses: 7, maxChars: 800),
+        );
+      },
+    );
+
+    test(
+      'enforces Free (3/day, 500 chars), Basic (15/day, 1500 chars), Pro (50/day, 3000 chars), resets on next local day, and keeps manual/learned items unlimited',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+
+        var aiCalls = 0;
+        final mockAi = _CountingAi((text) {
+          aiCalls++;
+          return ProcesarListaResponse(
+            items: <ProcessedAiItem>[
+              ProcessedAiItem(
+                cleanName: 'Producto $aiCalls',
+                quantity: 1,
+                unit: 'u',
+                storeCategory: 'Limpieza',
+                aisleName: 'Pisos y superficies',
+              ),
+            ],
+          );
+        });
+
+        var currentTime = DateTime(2026, 11, 29, 10, 0);
+        final repo = ShoppingRepository(
+          db: db,
+          aiClassifier: mockAi,
+          clock: () => currentTime,
+        );
+        final list = (await repo.watchLists().first).first;
+
+        // 1. Free plan: rejects > 500 chars without calling AI.
+        final tooLongFree = List<String>.filled(501, 'a').join();
+        await expectLater(
+          repo.addItemsFromInput(
+            listId: list.id,
+            rawInput: tooLongFree,
+            isOnline: true,
+          ),
+          throwsA(
+            isA<AiCharacterLimitExceededException>().having(
+              (e) => e.maxChars,
+              'maxChars',
+              500,
+            ),
+          ),
+        );
+        expect(aiCalls, 0);
+
+        // 2. Free plan: allows exactly 3 AI calls on 2026-11-29.
+        for (var i = 1; i <= 3; i++) {
+          await repo.addItemsFromInput(
+            listId: list.id,
+            rawInput: 'item nuevo $i',
+            isOnline: true,
+          );
+        }
+        expect(aiCalls, 3);
+
+        final snapshotAfter3 = await repo.getAiUsageSnapshot();
+        expect(snapshotAfter3.usedToday, 3);
+        expect(snapshotAfter3.remainingToday, 0);
+        expect(snapshotAfter3.isLimitReached, isTrue);
+        expect(snapshotAfter3.dateKey, '2026-11-29');
+
+        // 3. 4th AI call on same day throws AiQuotaExceededException without calling AI.
+        await expectLater(
+          repo.addItemsFromInput(
+            listId: list.id,
+            rawInput: 'cuarto item desconocido',
+            isOnline: true,
+          ),
+          throwsA(isA<AiQuotaExceededException>()),
+        );
+        expect(aiCalls, 3);
+
+        // 4. Manual / learned items remain 100% UNLIMITED even when AI quota is 0/3!
+        final learnedList = await repo.watchLearnedItems().first;
+        expect(learnedList, isNotEmpty);
+        await repo.addLearnedItemToList(
+          listId: list.id,
+          learnedItem: learnedList.first,
+        );
+        final localOutcome = await repo.addItemsFromInput(
+          listId: list.id,
+          rawInput: learnedList.first.displayName ?? 'Producto 1',
+          isOnline: true,
+        );
+        expect(localOutcome.fromLocalCount, 1);
+        expect(localOutcome.fromAiCount, 0);
+        expect(aiCalls, 3);
+
+        // 5. Midnight rollover to 2026-11-30 resets daily usage automatically.
+        currentTime = DateTime(2026, 11, 30, 8, 15);
+        final nextDaySnapshot = await repo.getAiUsageSnapshot();
+        expect(nextDaySnapshot.usedToday, 0);
+        expect(nextDaySnapshot.remainingToday, 3);
+        expect(nextDaySnapshot.dateKey, '2026-11-30');
+
+        await repo.addItemsFromInput(
+          listId: list.id,
+          rawInput: 'lavandina concentrada',
+          isOnline: true,
+        );
+        expect(aiCalls, 4);
+
+        // 6. Basic plan (`basic_2usd`): up to 15/day and 1500 chars.
+        await repo.updatePreferences(planTier: KarritoPlanTier.basic);
+        final basicSnap = await repo.getAiUsageSnapshot();
+        expect(basicSnap.dailyLimit, 15);
+        expect(basicSnap.maxChars, 1500);
+        expect(basicSnap.usedToday, 1);
+
+        final tooLongBasic = List<String>.filled(1501, 'b').join();
+        await expectLater(
+          repo.addItemsFromInput(
+            listId: list.id,
+            rawInput: tooLongBasic,
+            isOnline: true,
+          ),
+          throwsA(
+            isA<AiCharacterLimitExceededException>().having(
+              (e) => e.maxChars,
+              'maxChars',
+              1500,
+            ),
+          ),
+        );
+
+        await (db.update(
+          db.localPreferences,
+        )..where((t) => t.id.equals(1))).write(
+          const LocalPreferencesCompanion(
+            dailyAiCount: Value(15),
+            lastAiDate: Value('2026-11-30'),
+          ),
+        );
+        await expectLater(
+          repo.addItemsFromInput(
+            listId: list.id,
+            rawInput: 'esponja verde nueva',
+            isOnline: true,
+          ),
+          throwsA(isA<AiQuotaExceededException>()),
+        );
+
+        // 7. Pro plan (`pro_3usd`): up to 50/day and 3000 chars (covers text, voice, image & recipes).
+        await repo.updatePreferences(planTier: KarritoPlanTier.pro);
+        final proSnap = await repo.getAiUsageSnapshot();
+        expect(proSnap.dailyLimit, 50);
+        expect(proSnap.maxChars, 3000);
+        expect(proSnap.canUpgrade, isFalse);
+
+        final tooLongPro = List<String>.filled(3001, 'c').join();
+        await expectLater(
+          repo.previewRecipeFromText(rawText: tooLongPro, isOnline: true),
+          throwsA(
+            isA<AiCharacterLimitExceededException>().having(
+              (e) => e.maxChars,
+              'maxChars',
+              3000,
+            ),
+          ),
+        );
+
+        await (db.update(
+          db.localPreferences,
+        )..where((t) => t.id.equals(1))).write(
+          const LocalPreferencesCompanion(
+            dailyAiCount: Value(50),
+            lastAiDate: Value('2026-11-30'),
+          ),
+        );
+        await expectLater(
+          repo.addItemsFromAudio(listId: list.id, audioBase64: 'AAAA'),
+          throwsA(isA<AiQuotaExceededException>()),
+        );
+        await expectLater(
+          repo.addItemsFromImage(listId: list.id, imageBase64: 'BBBB'),
+          throwsA(isA<AiQuotaExceededException>()),
+        );
+        await expectLater(
+          repo.previewRecipeFromImage(imageBase64: 'CCCC', isOnline: true),
+          throwsA(isA<AiQuotaExceededException>()),
+        );
+      },
+    );
+
+    test(
+      'Drift v7 -> v8 migration seeds Limpieza aisles and keeps legacy Supermercado -> Limpieza items intact',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'karrito_v7_limpieza_',
+        );
+        final dbFile = File(
+          '${tempDir.path}${Platform.pathSeparator}test_v7.db',
+        );
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final db = AppDatabase(
+          NativeDatabase(
+            dbFile,
+            setup: (raw) {
+              if (raw.userVersion != 0) return;
+              raw.execute('''
+                CREATE TABLE local_lists (
+                  id TEXT NOT NULL PRIMARY KEY,
+                  title TEXT NOT NULL,
+                  owner_id TEXT,
+                  is_shared INTEGER NOT NULL DEFAULT 0,
+                  share_code TEXT,
+                  is_joined_remote INTEGER NOT NULL DEFAULT 0,
+                  created_at INTEGER NOT NULL,
+                  updated_at INTEGER NOT NULL,
+                  sync_status TEXT NOT NULL DEFAULT 'pending'
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_items (
+                  id TEXT NOT NULL PRIMARY KEY,
+                  list_id TEXT NOT NULL REFERENCES local_lists(id) ON DELETE CASCADE,
+                  raw_text TEXT NOT NULL,
+                  clean_name TEXT NOT NULL,
+                  quantity REAL NOT NULL DEFAULT 1.0,
+                  unit TEXT NOT NULL DEFAULT 'u',
+                  store_category TEXT NOT NULL,
+                  aisle_name TEXT NOT NULL,
+                  price REAL,
+                  is_checked INTEGER NOT NULL DEFAULT 0,
+                  position INTEGER NOT NULL DEFAULT 0,
+                  updated_at INTEGER NOT NULL,
+                  sync_status TEXT NOT NULL DEFAULT 'pending'
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_aisle_order (
+                  store_category TEXT NOT NULL,
+                  aisle_name TEXT NOT NULL,
+                  sort_order INTEGER NOT NULL,
+                  updated_at INTEGER,
+                  sync_status TEXT NOT NULL DEFAULT 'seeded',
+                  PRIMARY KEY (store_category, aisle_name)
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_learned_items (
+                  normalized_name TEXT NOT NULL PRIMARY KEY,
+                  display_name TEXT,
+                  preferred_store TEXT NOT NULL,
+                  preferred_aisle TEXT NOT NULL,
+                  use_count INTEGER NOT NULL DEFAULT 1,
+                  updated_at INTEGER NOT NULL,
+                  sync_status TEXT NOT NULL DEFAULT 'pending'
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_preferences (
+                  id INTEGER NOT NULL PRIMARY KEY DEFAULT 1,
+                  city TEXT NOT NULL DEFAULT 'Andalgalá',
+                  theme_mode TEXT NOT NULL DEFAULT 'system',
+                  onboarding_completed INTEGER NOT NULL DEFAULT 0,
+                  keep_screen_on INTEGER NOT NULL DEFAULT 1,
+                  sound_enabled INTEGER NOT NULL DEFAULT 1,
+                  vibration_enabled INTEGER NOT NULL DEFAULT 1,
+                  reminders_enabled INTEGER NOT NULL DEFAULT 0,
+                  avatar_choice TEXT NOT NULL DEFAULT 'avatar_1',
+                  google_photo_url TEXT,
+                  plan_tier TEXT NOT NULL DEFAULT 'free',
+                  free_max_lists INTEGER NOT NULL DEFAULT 3,
+                  basic_max_lists INTEGER NOT NULL DEFAULT 10,
+                  pro_max_lists INTEGER NOT NULL DEFAULT 999,
+                  monthly_budget_ars REAL,
+                  last_synced_at INTEGER
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_pending_deletions (
+                  id TEXT NOT NULL PRIMARY KEY,
+                  entity_type TEXT NOT NULL,
+                  entity_key TEXT NOT NULL,
+                  is_leave_only INTEGER NOT NULL DEFAULT 0,
+                  deleted_at INTEGER NOT NULL
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_cached_ads (
+                  id TEXT NOT NULL PRIMARY KEY,
+                  business_name TEXT NOT NULL,
+                  city TEXT NOT NULL,
+                  tier TEXT NOT NULL,
+                  banner_url TEXT,
+                  interstitial_url TEXT,
+                  action_url TEXT NOT NULL,
+                  expires_at INTEGER NOT NULL,
+                  is_active INTEGER NOT NULL DEFAULT 1,
+                  cached_at INTEGER NOT NULL
+                );
+              ''');
+              raw.execute('''
+                CREATE TABLE local_expense_history (
+                  id TEXT NOT NULL PRIMARY KEY,
+                  list_id TEXT,
+                  list_title TEXT NOT NULL,
+                  store_category TEXT NOT NULL,
+                  total_amount REAL NOT NULL,
+                  item_count INTEGER NOT NULL DEFAULT 0,
+                  recorded_at INTEGER NOT NULL
+                );
+              ''');
+              raw.execute(
+                'INSERT INTO local_preferences (id, city, plan_tier) '
+                "VALUES (1, 'Andalgalá', 'free');",
+              );
+              raw.execute(
+                'INSERT INTO local_lists (id, title, created_at, updated_at) '
+                "VALUES ('l-v7', 'Compra semanal', 1730000000, 1730000000);",
+              );
+              raw.execute(
+                'INSERT INTO local_items (id, list_id, raw_text, clean_name, store_category, aisle_name, updated_at) '
+                "VALUES ('legacy-clean', 'l-v7', 'lavandina', 'Lavandina', 'Supermercado', 'Limpieza', 1730000000);",
+              );
+              raw.execute(
+                'INSERT INTO local_aisle_order (store_category, aisle_name, sort_order) '
+                "VALUES ('Supermercado', 'Limpieza', 80);",
+              );
+              raw.execute('PRAGMA user_version = 7;');
+            },
+          ),
+        );
+        addTearDown(db.close);
+
+        final repo = ShoppingRepository(db: db, aiClassifier: _NoopAi());
+        final prefs = await repo.watchPreferences().first;
+        expect(prefs.dailyAiCount, 0);
+        expect(prefs.lastAiDate, isNull);
+        expect(prefs.freeDailyAiLimit, 3);
+        expect(prefs.basicDailyAiLimit, 15);
+        expect(prefs.proDailyAiLimit, 50);
+        expect(prefs.freeMaxAiChars, 500);
+        expect(prefs.basicMaxAiChars, 1500);
+        expect(prefs.proMaxAiChars, 3000);
+
+        // Legacy item under Supermercado -> Limpieza survives untouched and works cleanly.
+        final items = await repo.watchItemsForList('l-v7').first;
+        expect(items, hasLength(1));
+        expect(items.single.storeCategory, 'Supermercado');
+        expect(items.single.aisleName, 'Limpieza');
+
+        final superAisles = await repo.getAislesForStore('Supermercado');
+        expect(superAisles, contains('Limpieza'));
+
+        // New top-level Limpieza store and its 5 aisles are seeded cleanly.
+        final limpiezaAisles = await repo.getAislesForStore('Limpieza');
+        expect(limpiezaAisles, <String>[
+          'Cocina y vajilla',
+          'Pisos y superficies',
+          'Baño',
+          'Lavadero',
+          'Bolsas y descartables',
+        ]);
+
+        // User can check and migrate the legacy item to the new Limpieza store cleanly.
+        await repo.toggleItemChecked(items.single);
+        await repo.updateItemAndLearn(
+          original: items.single,
+          cleanName: 'Lavandina',
+          quantity: 1,
+          unit: 'l',
+          storeCategory: 'Limpieza',
+          aisleName: 'Pisos y superficies',
+        );
+        final updated = (await repo.watchItemsForList('l-v7').first).single;
+        expect(updated.storeCategory, 'Limpieza');
+        expect(updated.aisleName, 'Pisos y superficies');
+      },
+    );
+  });
+}
+
+class _CountingAi implements AiClassifierService {
+  _CountingAi(this._onCall);
+
+  final ProcesarListaResponse Function(String text) _onCall;
+
+  @override
+  Future<ProcesarListaResponse> classifyText(
+    String text, {
+    bool isRecipe = false,
+  }) async => _onCall(text);
+
+  @override
+  Future<ProcesarListaResponse> classifyAudio({
+    required String audioBase64,
+    String mimeType = 'audio/m4a',
+  }) async => _onCall('audio');
+
+  @override
+  Future<ProcesarListaResponse> classifyImage({
+    required String imageBase64,
+    String mimeType = 'image/jpeg',
+    bool isRecipe = false,
+    String? textHint,
+  }) async => _onCall(textHint ?? 'image');
 }

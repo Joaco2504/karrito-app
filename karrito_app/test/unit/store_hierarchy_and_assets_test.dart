@@ -2,24 +2,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:karrito_app/core/constants/store_hierarchy.dart';
 import 'package:karrito_app/core/theme/app_theme.dart';
+import 'package:karrito_app/core/theme/store_visuals.dart';
 import 'package:karrito_app/ui/widgets/karrito_asset_icon.dart';
 
 void main() {
-  group('StoreHierarchy Phase 3.5 expansion', () {
-    test('contains all 11 canonical stores with Otros / Varios last', () {
-      expect(StoreHierarchy.storeOrder, hasLength(11));
-      expect(StoreHierarchy.storeOrder.last, StoreHierarchy.fallbackStore);
-      expect(
-        StoreHierarchy.storeOrder,
-        containsAll(<String>[
-          'Bazar y Hogar',
-          'Indumentaria y Calzado',
-          'Juguetería y Regalería',
-          'Mascotas y Veterinaria',
-          'Electrónica y Celulares',
-        ]),
-      );
-    });
+  group('StoreHierarchy canonical categories & Limpieza separation', () {
+    test(
+      'contains all 12 canonical stores with Limpieza and Otros / Varios last',
+      () {
+        expect(StoreHierarchy.storeOrder, hasLength(12));
+        expect(StoreHierarchy.storeOrder.first, 'Supermercado');
+        expect(StoreHierarchy.storeOrder[1], 'Limpieza');
+        expect(StoreHierarchy.storeOrder.last, StoreHierarchy.fallbackStore);
+        expect(
+          StoreHierarchy.storeOrder,
+          containsAll(<String>[
+            'Supermercado',
+            'Limpieza',
+            'Bazar y Hogar',
+            'Indumentaria y Calzado',
+            'Juguetería y Regalería',
+            'Mascotas y Veterinaria',
+            'Electrónica y Celulares',
+          ]),
+        );
+      },
+    );
+
+    test(
+      'moves household cleaning out of Supermercado into dedicated Limpieza store',
+      () {
+        expect(
+          StoreHierarchy.storeAisles['Supermercado'],
+          isNot(contains('Limpieza')),
+        );
+        expect(StoreHierarchy.storeAisles['Limpieza'], <String>[
+          'Cocina y vajilla',
+          'Pisos y superficies',
+          'Baño',
+          'Lavadero',
+          'Bolsas y descartables',
+        ]);
+        expect(StoreHierarchy.normalizeStore('limpieza'), 'Limpieza');
+        expect(StoreHierarchy.normalizeStore('Limpieza hogar'), 'Limpieza');
+        // Backward compatibility: legacy Supermercado -> Limpieza aisle is preserved.
+        expect(
+          StoreHierarchy.normalizeAisle('Supermercado', 'Limpieza'),
+          'Limpieza',
+        );
+        expect(
+          StoreVisuals.forStore('Limpieza').icon,
+          Icons.cleaning_services_rounded,
+        );
+        expect(StoreVisuals.forAisle('Baño').icon, Icons.bathtub_outlined);
+        expect(
+          StoreVisuals.forAisle('Lavadero').icon,
+          Icons.local_laundry_service_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Bolsas y descartables').icon,
+          Icons.delete_outline_rounded,
+        );
+      },
+    );
 
     test('contains exact aisles for all 5 new rubros', () {
       expect(StoreHierarchy.storeAisles['Bazar y Hogar'], <String>[
@@ -108,7 +153,69 @@ void main() {
         ),
         'assets/icons/aisles/termos_y_mate.png',
       );
+      expect(
+        KarritoAssetIcon.assetPathFor(KarritoAssetIconKind.store, 'Limpieza'),
+        'assets/icons/stores/limpieza.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(KarritoAssetIconKind.aisle, 'Baño'),
+        'assets/icons/aisles/bano.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Pisos y superficies',
+        ),
+        'assets/icons/aisles/pisos_y_superficies.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Bolsas y descartables',
+        ),
+        'assets/icons/aisles/bolsas_y_descartables.png',
+      );
     });
+
+    testWidgets(
+      'KarritoBrandLogo switches between logo_light.png and logo_dark.png according to theme brightness',
+      (WidgetTester tester) async {
+        KarritoAssetRegistry.setKnownAssetsForTest(<String>{
+          KarritoBrandLogo.lightAssetPath,
+          KarritoBrandLogo.darkAssetPath,
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            themeAnimationDuration: Duration.zero,
+            home: const Scaffold(body: KarritoBrandLogo(height: 36)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final lightImg = tester.widget<Image>(find.byType(Image));
+        expect(
+          (lightImg.image as AssetImage).assetName,
+          KarritoBrandLogo.lightAssetPath,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            themeAnimationDuration: Duration.zero,
+            home: const Scaffold(body: KarritoBrandLogo(height: 36)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final darkImg = tester.widget<Image>(find.byType(Image));
+        expect(
+          (darkImg.image as AssetImage).assetName,
+          KarritoBrandLogo.darkAssetPath,
+        );
+      },
+    );
 
     testWidgets(
       'falls back cleanly to Material vector icons and wordmark when custom PNGs are missing',

@@ -329,7 +329,38 @@ class AppStrings {
       'Pantalla encendida desactivada.';
 
   static const String dailyLimitError =
-      'Alcanzaste las 5 cargas con IA de hoy en el plan gratuito. Los productos que ya cargaste antes siguen entrando al instante, o podés probar de nuevo mañana.';
+      'Alcanzaste los 3 usos con IA de hoy en el Plan Gratis. Los productos frecuentes siguen sin límite, podés volver mañana o elegir un plan superior.';
+  static const String aiLimitDialogTitle = 'Llegaste al límite diario de IA';
+  static String aiLimitDialogBody({
+    required int limit,
+    required String planName,
+    required bool canUpgrade,
+  }) {
+    if (canUpgrade) {
+      return 'Usaste tus $limit envíos con IA de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite, volver mañana o pasarte a un plan con más cupo diario.';
+    }
+    return 'Usaste tus $limit envíos con IA de hoy en el $planName. Podés seguir sumando productos frecuentes o editando a mano sin límite y mañana se renueva tu cupo.';
+  }
+
+  static const String aiCharLimitDialogTitle =
+      'Texto demasiado largo para tu plan';
+  static String aiCharLimitDialogBody({
+    required int maxChars,
+    required int actualChars,
+    required String planName,
+    required bool canUpgrade,
+  }) {
+    if (canUpgrade) {
+      return 'Tu envío tiene $actualChars caracteres y el $planName permite hasta $maxChars caracteres por consulta con IA. Dividilo en partes más cortas o pasate a un plan superior.';
+    }
+    return 'Tu envío tiene $actualChars caracteres y el tope por consulta con IA es de $maxChars caracteres. Dividilo en partes más cortas e intentá de nuevo.';
+  }
+
+  static String aiUsageAvailableLabel(int remaining, int limit) =>
+      remaining <= 0
+      ? 'Sin usos de IA hoy (0/$limit)'
+      : 'IA hoy: $remaining/$limit disponibles';
+  static const String viewPlansButton = 'Ver planes';
   static const String networkFallbackError =
       'No pudimos conectarnos con el servidor en este momento. Guardamos tus productos en el teléfono para no perderlos.';
   static const String genericProcessingError =

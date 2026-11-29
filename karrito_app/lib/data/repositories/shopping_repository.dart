@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/monetization_config.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/constants/store_hierarchy.dart';
 import '../../domain/services/item_text_parser.dart';
@@ -8,6 +9,7 @@ import '../../domain/services/recipe_package_normalizer.dart';
 import '../local/app_database.dart';
 import '../models/procesar_lista_response.dart';
 import '../services/ai_classifier_service.dart';
+import '../services/subscription_service.dart';
 
 class ShoppingActionException implements Exception {
   const ShoppingActionException(this.message);
@@ -15,6 +17,31 @@ class ShoppingActionException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Snapshot del consumo diario de IA y los topes activos del plan actual.
+class AiUsageSnapshot {
+  const AiUsageSnapshot({
+    required this.planTier,
+    required this.dateKey,
+    required this.usedToday,
+    required this.dailyLimit,
+    required this.maxChars,
+  });
+
+  final String planTier;
+  final String dateKey;
+  final int usedToday;
+  final int dailyLimit;
+  final int maxChars;
+
+  int get remainingToday => (dailyLimit - usedToday).clamp(0, dailyLimit);
+
+  bool get isLimitReached => usedToday >= dailyLimit;
+
+  bool get canUpgrade => !KarritoPlanTier.isPro(planTier);
+
+  String get planDisplayName => MonetizationConfig.planDisplayName(planTier);
 }
 
 class AddItemsOutcome {
@@ -38,13 +65,138 @@ class ShoppingRepository {
     required this._db,
     required this._aiClassifier,
     Uuid? uuid,
-  }) : _uuid = uuid ?? const Uuid();
+    DateTime Function()? clock,
+  }) : _uuid = uuid ?? const Uuid(),
+       _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
   final AiClassifierService _aiClassifier;
   final Uuid _uuid;
+  final DateTime Function() _clock;
 
   bool _isReprocessing = false;
+
+  /// Formatea una fecha local en formato ISO corto `YYYY-MM-DD`.
+  static String formatLocalDate(DateTime dateTime) {
+    final local = dateTime.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  /// Resuelve el consumo de IA del día actual y los topes del plan a partir
+  /// de las preferencias guardadas localmente.
+  static AiUsageSnapshot resolveAiUsageSnapshot(
+    UserPreferencesEntity? prefs, {
+    DateTime? now,
+  }) {
+    final today = formatLocalDate(now ?? DateTime.now());
+    final planTier = prefs?.planTier ?? KarritoPlanTier.free;
+    final limits = MonetizationConfig.aiLimitsForPlan(
+      planTier,
+      freeDailyOverride: prefs?.freeDailyAiLimit,
+      basicDailyOverride: prefs?.basicDailyAiLimit,
+      proDailyOverride: prefs?.proDailyAiLimit,
+      freeMaxCharsOverride: prefs?.freeMaxAiChars,
+      basicMaxCharsOverride: prefs?.basicMaxAiChars,
+      proMaxCharsOverride: prefs?.proMaxAiChars,
+    );
+    final usedToday = (prefs != null && prefs.lastAiDate == today)
+        ? prefs.dailyAiCount
+        : 0;
+    return AiUsageSnapshot(
+      planTier: planTier,
+      dateKey: today,
+      usedToday: usedToday < 0 ? 0 : usedToday,
+      dailyLimit: limits.dailyUses,
+      maxChars: limits.maxChars,
+    );
+  }
+
+  Future<AiUsageSnapshot> getAiUsageSnapshot() async {
+    final prefs = await (_db.select(
+      _db.localPreferences,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    return resolveAiUsageSnapshot(prefs, now: _clock());
+  }
+
+  Future<AiUsageSnapshot> _assertAiAllowed({String? textToClassify}) async {
+    final snapshot = await getAiUsageSnapshot();
+    final trimmed = textToClassify?.trim();
+    if (trimmed != null && trimmed.length > snapshot.maxChars) {
+      throw AiCharacterLimitExceededException(
+        userMessage: AppStrings.aiCharLimitDialogBody(
+          maxChars: snapshot.maxChars,
+          actualChars: trimmed.length,
+          planName: snapshot.planDisplayName,
+          canUpgrade: snapshot.canUpgrade,
+        ),
+        maxChars: snapshot.maxChars,
+        actualChars: trimmed.length,
+        planTier: snapshot.planTier,
+      );
+    }
+    if (snapshot.isLimitReached) {
+      throw AiQuotaExceededException(
+        AppStrings.aiLimitDialogBody(
+          limit: snapshot.dailyLimit,
+          planName: snapshot.planDisplayName,
+          canUpgrade: snapshot.canUpgrade,
+        ),
+        snapshot.dailyLimit,
+        snapshot.usedToday,
+        snapshot.planTier,
+      );
+    }
+    return snapshot;
+  }
+
+  Future<void> _recordAiUsage({int? serverCount}) async {
+    final today = formatLocalDate(_clock());
+    final prefs = await (_db.select(
+      _db.localPreferences,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    final currentToday = (prefs != null && prefs.lastAiDate == today)
+        ? prefs.dailyAiCount
+        : 0;
+    final incremented = currentToday + 1;
+    final nextCount = (serverCount != null && serverCount > incremented)
+        ? serverCount
+        : incremented;
+    await _db
+        .into(_db.localPreferences)
+        .insertOnConflictUpdate(
+          LocalPreferencesCompanion(
+            id: const Value(1),
+            dailyAiCount: Value(nextCount),
+            lastAiDate: Value(today),
+          ),
+        );
+  }
+
+  Future<void> _syncQuotaFromExceededError(AiQuotaExceededException e) async {
+    final used = e.usedToday ?? e.dailyLimit;
+    if (used == null || used <= 0) return;
+    final today = formatLocalDate(_clock());
+    final prefs = await (_db.select(
+      _db.localPreferences,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
+    final currentToday = (prefs != null && prefs.lastAiDate == today)
+        ? prefs.dailyAiCount
+        : 0;
+    if (used > currentToday || prefs?.lastAiDate != today) {
+      await _db
+          .into(_db.localPreferences)
+          .insertOnConflictUpdate(
+            LocalPreferencesCompanion(
+              id: const Value(1),
+              dailyAiCount: Value(used > currentToday ? used : currentToday),
+              lastAiDate: Value(today),
+            ),
+          );
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Streams & Queries
@@ -70,6 +222,13 @@ class ShoppingRepository {
             freeMaxLists: 3,
             basicMaxLists: 10,
             proMaxLists: 999,
+            dailyAiCount: 0,
+            freeDailyAiLimit: MonetizationConfig.freeDailyAiUses,
+            basicDailyAiLimit: MonetizationConfig.basicDailyAiUses,
+            proDailyAiLimit: MonetizationConfig.proDailyAiUses,
+            freeMaxAiChars: MonetizationConfig.freeMaxAiChars,
+            basicMaxAiChars: MonetizationConfig.basicMaxAiChars,
+            proMaxAiChars: MonetizationConfig.proMaxAiChars,
           ),
     );
   }
@@ -488,9 +647,12 @@ class ShoppingRepository {
       );
     }
 
+    await _assertAiAllowed(textToClassify: textForAi);
+
     try {
       final response = await _aiClassifier.classifyText(textForAi);
       quotaInfo = response.quota;
+      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
       aiAdded = await _insertAiItemsAndLearn(
         listId: listId,
         rawText: textForAi,
@@ -503,6 +665,9 @@ class ShoppingRepository {
         savedOfflineCount: 0,
         quotaInfo: quotaInfo,
       );
+    } on AiQuotaExceededException catch (e) {
+      await _syncQuotaFromExceededError(e);
+      rethrow;
     } on AiOfflineOrNetworkException {
       offlineAdded = await _insertOfflinePendingItems(
         listId,
@@ -528,22 +693,29 @@ class ShoppingRepository {
     required String audioBase64,
     String mimeType = 'audio/m4a',
   }) async {
-    final response = await _aiClassifier.classifyAudio(
-      audioBase64: audioBase64,
-      mimeType: mimeType,
-    );
-    final aiAdded = await _insertAiItemsAndLearn(
-      listId: listId,
-      rawText: 'Dictado por voz',
-      items: response.items,
-    );
-    return AddItemsOutcome(
-      addedCount: aiAdded,
-      fromLocalCount: 0,
-      fromAiCount: aiAdded,
-      savedOfflineCount: 0,
-      quotaInfo: response.quota,
-    );
+    await _assertAiAllowed();
+    try {
+      final response = await _aiClassifier.classifyAudio(
+        audioBase64: audioBase64,
+        mimeType: mimeType,
+      );
+      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      final aiAdded = await _insertAiItemsAndLearn(
+        listId: listId,
+        rawText: 'Dictado por voz',
+        items: response.items,
+      );
+      return AddItemsOutcome(
+        addedCount: aiAdded,
+        fromLocalCount: 0,
+        fromAiCount: aiAdded,
+        savedOfflineCount: 0,
+        quotaInfo: response.quota,
+      );
+    } on AiQuotaExceededException catch (e) {
+      await _syncQuotaFromExceededError(e);
+      rethrow;
+    }
   }
 
   /// Processes a Pro photo or WhatsApp screenshot (JPEG <= 1024 px, 75% quality)
@@ -553,22 +725,29 @@ class ShoppingRepository {
     required String imageBase64,
     String mimeType = 'image/jpeg',
   }) async {
-    final response = await _aiClassifier.classifyImage(
-      imageBase64: imageBase64,
-      mimeType: mimeType,
-    );
-    final aiAdded = await _insertAiItemsAndLearn(
-      listId: listId,
-      rawText: 'Lista escaneada por foto',
-      items: response.items,
-    );
-    return AddItemsOutcome(
-      addedCount: aiAdded,
-      fromLocalCount: 0,
-      fromAiCount: aiAdded,
-      savedOfflineCount: 0,
-      quotaInfo: response.quota,
-    );
+    await _assertAiAllowed();
+    try {
+      final response = await _aiClassifier.classifyImage(
+        imageBase64: imageBase64,
+        mimeType: mimeType,
+      );
+      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      final aiAdded = await _insertAiItemsAndLearn(
+        listId: listId,
+        rawText: 'Lista escaneada por foto',
+        items: response.items,
+      );
+      return AddItemsOutcome(
+        addedCount: aiAdded,
+        fromLocalCount: 0,
+        fromAiCount: aiAdded,
+        savedOfflineCount: 0,
+        quotaInfo: response.quota,
+      );
+    } on AiQuotaExceededException catch (e) {
+      await _syncQuotaFromExceededError(e);
+      rethrow;
+    }
   }
 
   /// Imports a recipe or hardware/DIY project text block (Pro feature).
@@ -609,11 +788,22 @@ class ShoppingRepository {
       throw const ShoppingActionException(AppStrings.proMediaOfflineError);
     }
 
-    final response = await _aiClassifier.classifyText(trimmed, isRecipe: true);
-    return RecipePackageNormalizer.normalizeRecipeItems(
-      response.items,
-      dishLabel: trimmed,
-    );
+    await _assertAiAllowed(textToClassify: trimmed);
+
+    try {
+      final response = await _aiClassifier.classifyText(
+        trimmed,
+        isRecipe: true,
+      );
+      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      return RecipePackageNormalizer.normalizeRecipeItems(
+        response.items,
+        dishLabel: trimmed,
+      );
+    } on AiQuotaExceededException catch (e) {
+      await _syncQuotaFromExceededError(e);
+      rethrow;
+    }
   }
 
   /// Calls `procesar-lista` with an uploaded recipe photo/screenshot
@@ -629,16 +819,24 @@ class ShoppingRepository {
       throw const ShoppingActionException(AppStrings.proMediaOfflineError);
     }
 
-    final response = await _aiClassifier.classifyImage(
-      imageBase64: imageBase64,
-      mimeType: mimeType,
-      isRecipe: true,
-      textHint: dishHint,
-    );
-    return RecipePackageNormalizer.normalizeRecipeItems(
-      response.items,
-      dishLabel: dishHint,
-    );
+    await _assertAiAllowed(textToClassify: dishHint);
+
+    try {
+      final response = await _aiClassifier.classifyImage(
+        imageBase64: imageBase64,
+        mimeType: mimeType,
+        isRecipe: true,
+        textHint: dishHint,
+      );
+      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      return RecipePackageNormalizer.normalizeRecipeItems(
+        response.items,
+        dishLabel: dishHint,
+      );
+    } on AiQuotaExceededException catch (e) {
+      await _syncQuotaFromExceededError(e);
+      rethrow;
+    }
   }
 
   /// Persists the user-checked ingredients from the recipe preview into Drift
@@ -688,25 +886,62 @@ class ShoppingRepository {
       for (final entry in byList.entries) {
         final listId = entry.key;
         final rows = entry.value;
-        final combinedText = rows.map((r) => r.rawText).join('\n');
+        final snapshot = await _assertAiAllowed();
+        final chunks = _chunkRowsByMaxChars(rows, snapshot.maxChars);
 
-        final response = await _aiClassifier.classifyText(combinedText);
-        if (response.items.isEmpty) {
-          continue;
+        for (final chunk in chunks) {
+          await _assertAiAllowed();
+          final combinedText = chunk.map((r) => r.rawText).join('\n');
+          try {
+            final response = await _aiClassifier.classifyText(combinedText);
+            await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+            if (response.items.isEmpty) {
+              continue;
+            }
+
+            final resolved = await _replacePendingRowsWithAiResults(
+              listId: listId,
+              pendingRows: chunk,
+              aiItems: response.items,
+            );
+            resolvedCount += resolved;
+          } on AiQuotaExceededException catch (e) {
+            await _syncQuotaFromExceededError(e);
+            rethrow;
+          }
         }
-
-        final resolved = await _replacePendingRowsWithAiResults(
-          listId: listId,
-          pendingRows: rows,
-          aiItems: response.items,
-        );
-        resolvedCount += resolved;
       }
 
       return resolvedCount;
     } finally {
       _isReprocessing = false;
     }
+  }
+
+  List<List<ShoppingItemEntity>> _chunkRowsByMaxChars(
+    List<ShoppingItemEntity> rows,
+    int maxChars,
+  ) {
+    final chunks = <List<ShoppingItemEntity>>[];
+    var current = <ShoppingItemEntity>[];
+    var currentLength = 0;
+
+    for (final row in rows) {
+      final lineLength = row.rawText.length;
+      final addedLength = current.isEmpty ? lineLength : lineLength + 1;
+      if (current.isNotEmpty && currentLength + addedLength > maxChars) {
+        chunks.add(current);
+        current = <ShoppingItemEntity>[row];
+        currentLength = lineLength;
+      } else {
+        current.add(row);
+        currentLength += addedLength;
+      }
+    }
+    if (current.isNotEmpty) {
+      chunks.add(current);
+    }
+    return chunks;
   }
 
   // ---------------------------------------------------------------------------
@@ -1090,6 +1325,14 @@ class ShoppingRepository {
               freeMaxLists: Value(3),
               basicMaxLists: Value(10),
               proMaxLists: Value(999),
+              dailyAiCount: Value(0),
+              lastAiDate: Value<String?>(null),
+              freeDailyAiLimit: Value(MonetizationConfig.freeDailyAiUses),
+              basicDailyAiLimit: Value(MonetizationConfig.basicDailyAiUses),
+              proDailyAiLimit: Value(MonetizationConfig.proDailyAiUses),
+              freeMaxAiChars: Value(MonetizationConfig.freeMaxAiChars),
+              basicMaxAiChars: Value(MonetizationConfig.basicMaxAiChars),
+              proMaxAiChars: Value(MonetizationConfig.proMaxAiChars),
               monthlyBudgetArs: Value<double?>(null),
               lastSyncedAt: Value<DateTime?>(null),
             ),

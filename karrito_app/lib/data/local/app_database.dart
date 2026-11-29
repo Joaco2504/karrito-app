@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/monetization_config.dart';
 import '../../core/constants/store_hierarchy.dart';
 
 part 'app_database.g.dart';
@@ -107,6 +108,25 @@ class LocalPreferences extends Table {
   IntColumn get freeMaxLists => integer().withDefault(const Constant(3))();
   IntColumn get basicMaxLists => integer().withDefault(const Constant(10))();
   IntColumn get proMaxLists => integer().withDefault(const Constant(999))();
+  IntColumn get dailyAiCount => integer().withDefault(const Constant(0))();
+  TextColumn get lastAiDate => text().nullable()();
+  IntColumn get freeDailyAiLimit => integer().withDefault(
+    const Constant(MonetizationConfig.freeDailyAiUses),
+  )();
+  IntColumn get basicDailyAiLimit => integer().withDefault(
+    const Constant(MonetizationConfig.basicDailyAiUses),
+  )();
+  IntColumn get proDailyAiLimit => integer().withDefault(
+    const Constant(MonetizationConfig.proDailyAiUses),
+  )();
+  IntColumn get freeMaxAiChars => integer().withDefault(
+    const Constant(MonetizationConfig.freeMaxAiChars),
+  )();
+  IntColumn get basicMaxAiChars => integer().withDefault(
+    const Constant(MonetizationConfig.basicMaxAiChars),
+  )();
+  IntColumn get proMaxAiChars =>
+      integer().withDefault(const Constant(MonetizationConfig.proMaxAiChars))();
   RealColumn get monthlyBudgetArs => real().nullable()();
   DateTimeColumn get lastSyncedAt => dateTime().nullable()();
 
@@ -182,7 +202,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -291,6 +311,51 @@ class AppDatabase extends _$AppDatabase {
             localPreferences,
             localPreferences.remindersEnabled,
           );
+        }
+        if (from < 8) {
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.dailyAiCount,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.lastAiDate,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.freeDailyAiLimit,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.basicDailyAiLimit,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.proDailyAiLimit,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.freeMaxAiChars,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.basicMaxAiChars,
+          );
+          await _addColumnIfMissing(
+            m,
+            localPreferences,
+            localPreferences.proMaxAiChars,
+          );
+          // Seed the new "Limpieza" top-level store and its 5 aisles
+          // idempotently without disturbing legacy "Supermercado -> Limpieza" rows.
+          await _seedAisleOrderOnly();
         }
       },
       beforeOpen: (details) async {

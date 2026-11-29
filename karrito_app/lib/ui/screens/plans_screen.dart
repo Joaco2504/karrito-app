@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/monetization_config.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/services/subscription_service.dart';
@@ -71,6 +72,21 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
     final proOffer = _offerFor(KarritoPlanTier.pro);
     final freeMax = prefs?.freeMaxLists ?? 3;
     final basicMax = prefs?.basicMaxLists ?? 10;
+    final freeAi = MonetizationConfig.aiLimitsForPlan(
+      KarritoPlanTier.free,
+      freeDailyOverride: prefs?.freeDailyAiLimit,
+      freeMaxCharsOverride: prefs?.freeMaxAiChars,
+    );
+    final basicAi = MonetizationConfig.aiLimitsForPlan(
+      KarritoPlanTier.basic,
+      basicDailyOverride: prefs?.basicDailyAiLimit,
+      basicMaxCharsOverride: prefs?.basicMaxAiChars,
+    );
+    final proAi = MonetizationConfig.aiLimitsForPlan(
+      KarritoPlanTier.pro,
+      proDailyOverride: prefs?.proDailyAiLimit,
+      proMaxCharsOverride: prefs?.proMaxAiChars,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.plansTitle)),
@@ -169,14 +185,19 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                                Text(
-                                  AppStrings.planProName,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: karritoColors.accentSoft,
+                                Expanded(
+                                  child: Text(
+                                    AppStrings.planProName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          color: karritoColors.accentSoft,
+                                        ),
                                   ),
                                 ),
-                                const Spacer(),
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 11,
@@ -204,9 +225,10 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 2,
                               children: [
                                 Text(
                                   proOffer.priceLabel,
@@ -216,7 +238,6 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                                         letterSpacing: -0.5,
                                       ),
                                 ),
-                                const SizedBox(width: 8),
                                 Text(
                                   'Mensual',
                                   style: theme.textTheme.bodySmall?.copyWith(
@@ -238,6 +259,12 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             const _PlanBenefitRow(
                               icon: Icons.check_circle_rounded,
                               text: 'Sin publicidad y listas ilimitadas',
+                              highlight: true,
+                            ),
+                            _PlanBenefitRow(
+                              icon: Icons.auto_awesome_rounded,
+                              text:
+                                  'Hasta ${proAi.dailyUses} usos de IA por día (${proAi.maxChars} caracteres por envío)',
                               highlight: true,
                             ),
                             const _PlanBenefitRow(
@@ -339,25 +366,31 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            AppStrings.planBasicName,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Text(
+                              AppStrings.planBasicName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          if (currentTier == KarritoPlanTier.basic)
+                          if (currentTier == KarritoPlanTier.basic) ...[
+                            const SizedBox(width: 8),
                             _SmallStatusChip(
                               label: AppStrings.planCurrentBadge,
                               bg: karritoColors.lime,
                               fg: karritoColors.onLime,
                             ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 2,
                         children: [
                           Text(
                             basicOffer.priceLabel,
@@ -365,7 +398,6 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Text(
                             'Mensual',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -389,6 +421,11 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                       _PlanBenefitRow(
                         icon: Icons.check_rounded,
                         text: 'Hasta $basicMax listas activas simultáneas',
+                      ),
+                      _PlanBenefitRow(
+                        icon: Icons.auto_awesome_rounded,
+                        text:
+                            'Hasta ${basicAi.dailyUses} usos de IA por día (${basicAi.maxChars} caracteres por envío)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,
@@ -444,19 +481,24 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            AppStrings.planFreeName,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Text(
+                              AppStrings.planFreeName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          if (currentTier == KarritoPlanTier.free)
+                          if (currentTier == KarritoPlanTier.free) ...[
+                            const SizedBox(width: 8),
                             _SmallStatusChip(
                               label: AppStrings.planCurrentBadge,
                               bg: karritoColors.fieldSurface,
                               fg: karritoColors.textSecondary,
                             ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -470,7 +512,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                       _PlanBenefitRow(
                         icon: Icons.check_rounded,
                         text:
-                            'Hasta $freeMax listas activas y carga por texto con IA',
+                            'Hasta $freeMax listas activas y ${freeAi.dailyUses} usos de IA por día (${freeAi.maxChars} caracteres)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,

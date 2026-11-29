@@ -2369,6 +2369,101 @@ class $LocalPreferencesTable extends LocalPreferences
     requiredDuringInsert: false,
     defaultValue: const Constant(999),
   );
+  static const VerificationMeta _dailyAiCountMeta = const VerificationMeta(
+    'dailyAiCount',
+  );
+  @override
+  late final GeneratedColumn<int> dailyAiCount = GeneratedColumn<int>(
+    'daily_ai_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastAiDateMeta = const VerificationMeta(
+    'lastAiDate',
+  );
+  @override
+  late final GeneratedColumn<String> lastAiDate = GeneratedColumn<String>(
+    'last_ai_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeDailyAiLimitMeta = const VerificationMeta(
+    'freeDailyAiLimit',
+  );
+  @override
+  late final GeneratedColumn<int> freeDailyAiLimit = GeneratedColumn<int>(
+    'free_daily_ai_limit',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.freeDailyAiUses),
+  );
+  static const VerificationMeta _basicDailyAiLimitMeta = const VerificationMeta(
+    'basicDailyAiLimit',
+  );
+  @override
+  late final GeneratedColumn<int> basicDailyAiLimit = GeneratedColumn<int>(
+    'basic_daily_ai_limit',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.basicDailyAiUses),
+  );
+  static const VerificationMeta _proDailyAiLimitMeta = const VerificationMeta(
+    'proDailyAiLimit',
+  );
+  @override
+  late final GeneratedColumn<int> proDailyAiLimit = GeneratedColumn<int>(
+    'pro_daily_ai_limit',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.proDailyAiUses),
+  );
+  static const VerificationMeta _freeMaxAiCharsMeta = const VerificationMeta(
+    'freeMaxAiChars',
+  );
+  @override
+  late final GeneratedColumn<int> freeMaxAiChars = GeneratedColumn<int>(
+    'free_max_ai_chars',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.freeMaxAiChars),
+  );
+  static const VerificationMeta _basicMaxAiCharsMeta = const VerificationMeta(
+    'basicMaxAiChars',
+  );
+  @override
+  late final GeneratedColumn<int> basicMaxAiChars = GeneratedColumn<int>(
+    'basic_max_ai_chars',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.basicMaxAiChars),
+  );
+  static const VerificationMeta _proMaxAiCharsMeta = const VerificationMeta(
+    'proMaxAiChars',
+  );
+  @override
+  late final GeneratedColumn<int> proMaxAiChars = GeneratedColumn<int>(
+    'pro_max_ai_chars',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(MonetizationConfig.proMaxAiChars),
+  );
   static const VerificationMeta _monthlyBudgetArsMeta = const VerificationMeta(
     'monthlyBudgetArs',
   );
@@ -2407,6 +2502,14 @@ class $LocalPreferencesTable extends LocalPreferences
     freeMaxLists,
     basicMaxLists,
     proMaxLists,
+    dailyAiCount,
+    lastAiDate,
+    freeDailyAiLimit,
+    basicDailyAiLimit,
+    proDailyAiLimit,
+    freeMaxAiChars,
+    basicMaxAiChars,
+    proMaxAiChars,
     monthlyBudgetArs,
     lastSyncedAt,
   ];
@@ -2533,6 +2636,78 @@ class $LocalPreferencesTable extends LocalPreferences
         ),
       );
     }
+    if (data.containsKey('daily_ai_count')) {
+      context.handle(
+        _dailyAiCountMeta,
+        dailyAiCount.isAcceptableOrUnknown(
+          data['daily_ai_count']!,
+          _dailyAiCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_ai_date')) {
+      context.handle(
+        _lastAiDateMeta,
+        lastAiDate.isAcceptableOrUnknown(
+          data['last_ai_date']!,
+          _lastAiDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('free_daily_ai_limit')) {
+      context.handle(
+        _freeDailyAiLimitMeta,
+        freeDailyAiLimit.isAcceptableOrUnknown(
+          data['free_daily_ai_limit']!,
+          _freeDailyAiLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('basic_daily_ai_limit')) {
+      context.handle(
+        _basicDailyAiLimitMeta,
+        basicDailyAiLimit.isAcceptableOrUnknown(
+          data['basic_daily_ai_limit']!,
+          _basicDailyAiLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pro_daily_ai_limit')) {
+      context.handle(
+        _proDailyAiLimitMeta,
+        proDailyAiLimit.isAcceptableOrUnknown(
+          data['pro_daily_ai_limit']!,
+          _proDailyAiLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('free_max_ai_chars')) {
+      context.handle(
+        _freeMaxAiCharsMeta,
+        freeMaxAiChars.isAcceptableOrUnknown(
+          data['free_max_ai_chars']!,
+          _freeMaxAiCharsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('basic_max_ai_chars')) {
+      context.handle(
+        _basicMaxAiCharsMeta,
+        basicMaxAiChars.isAcceptableOrUnknown(
+          data['basic_max_ai_chars']!,
+          _basicMaxAiCharsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pro_max_ai_chars')) {
+      context.handle(
+        _proMaxAiCharsMeta,
+        proMaxAiChars.isAcceptableOrUnknown(
+          data['pro_max_ai_chars']!,
+          _proMaxAiCharsMeta,
+        ),
+      );
+    }
     if (data.containsKey('monthly_budget_ars')) {
       context.handle(
         _monthlyBudgetArsMeta,
@@ -2616,6 +2791,38 @@ class $LocalPreferencesTable extends LocalPreferences
         DriftSqlType.int,
         data['${effectivePrefix}pro_max_lists'],
       )!,
+      dailyAiCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}daily_ai_count'],
+      )!,
+      lastAiDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_ai_date'],
+      ),
+      freeDailyAiLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}free_daily_ai_limit'],
+      )!,
+      basicDailyAiLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}basic_daily_ai_limit'],
+      )!,
+      proDailyAiLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pro_daily_ai_limit'],
+      )!,
+      freeMaxAiChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}free_max_ai_chars'],
+      )!,
+      basicMaxAiChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}basic_max_ai_chars'],
+      )!,
+      proMaxAiChars: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pro_max_ai_chars'],
+      )!,
       monthlyBudgetArs: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}monthly_budget_ars'],
@@ -2649,6 +2856,14 @@ class UserPreferencesEntity extends DataClass
   final int freeMaxLists;
   final int basicMaxLists;
   final int proMaxLists;
+  final int dailyAiCount;
+  final String? lastAiDate;
+  final int freeDailyAiLimit;
+  final int basicDailyAiLimit;
+  final int proDailyAiLimit;
+  final int freeMaxAiChars;
+  final int basicMaxAiChars;
+  final int proMaxAiChars;
   final double? monthlyBudgetArs;
   final DateTime? lastSyncedAt;
   const UserPreferencesEntity({
@@ -2666,6 +2881,14 @@ class UserPreferencesEntity extends DataClass
     required this.freeMaxLists,
     required this.basicMaxLists,
     required this.proMaxLists,
+    required this.dailyAiCount,
+    this.lastAiDate,
+    required this.freeDailyAiLimit,
+    required this.basicDailyAiLimit,
+    required this.proDailyAiLimit,
+    required this.freeMaxAiChars,
+    required this.basicMaxAiChars,
+    required this.proMaxAiChars,
     this.monthlyBudgetArs,
     this.lastSyncedAt,
   });
@@ -2688,6 +2911,16 @@ class UserPreferencesEntity extends DataClass
     map['free_max_lists'] = Variable<int>(freeMaxLists);
     map['basic_max_lists'] = Variable<int>(basicMaxLists);
     map['pro_max_lists'] = Variable<int>(proMaxLists);
+    map['daily_ai_count'] = Variable<int>(dailyAiCount);
+    if (!nullToAbsent || lastAiDate != null) {
+      map['last_ai_date'] = Variable<String>(lastAiDate);
+    }
+    map['free_daily_ai_limit'] = Variable<int>(freeDailyAiLimit);
+    map['basic_daily_ai_limit'] = Variable<int>(basicDailyAiLimit);
+    map['pro_daily_ai_limit'] = Variable<int>(proDailyAiLimit);
+    map['free_max_ai_chars'] = Variable<int>(freeMaxAiChars);
+    map['basic_max_ai_chars'] = Variable<int>(basicMaxAiChars);
+    map['pro_max_ai_chars'] = Variable<int>(proMaxAiChars);
     if (!nullToAbsent || monthlyBudgetArs != null) {
       map['monthly_budget_ars'] = Variable<double>(monthlyBudgetArs);
     }
@@ -2715,6 +2948,16 @@ class UserPreferencesEntity extends DataClass
       freeMaxLists: Value(freeMaxLists),
       basicMaxLists: Value(basicMaxLists),
       proMaxLists: Value(proMaxLists),
+      dailyAiCount: Value(dailyAiCount),
+      lastAiDate: lastAiDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAiDate),
+      freeDailyAiLimit: Value(freeDailyAiLimit),
+      basicDailyAiLimit: Value(basicDailyAiLimit),
+      proDailyAiLimit: Value(proDailyAiLimit),
+      freeMaxAiChars: Value(freeMaxAiChars),
+      basicMaxAiChars: Value(basicMaxAiChars),
+      proMaxAiChars: Value(proMaxAiChars),
       monthlyBudgetArs: monthlyBudgetArs == null && nullToAbsent
           ? const Value.absent()
           : Value(monthlyBudgetArs),
@@ -2746,6 +2989,14 @@ class UserPreferencesEntity extends DataClass
       freeMaxLists: serializer.fromJson<int>(json['freeMaxLists']),
       basicMaxLists: serializer.fromJson<int>(json['basicMaxLists']),
       proMaxLists: serializer.fromJson<int>(json['proMaxLists']),
+      dailyAiCount: serializer.fromJson<int>(json['dailyAiCount']),
+      lastAiDate: serializer.fromJson<String?>(json['lastAiDate']),
+      freeDailyAiLimit: serializer.fromJson<int>(json['freeDailyAiLimit']),
+      basicDailyAiLimit: serializer.fromJson<int>(json['basicDailyAiLimit']),
+      proDailyAiLimit: serializer.fromJson<int>(json['proDailyAiLimit']),
+      freeMaxAiChars: serializer.fromJson<int>(json['freeMaxAiChars']),
+      basicMaxAiChars: serializer.fromJson<int>(json['basicMaxAiChars']),
+      proMaxAiChars: serializer.fromJson<int>(json['proMaxAiChars']),
       monthlyBudgetArs: serializer.fromJson<double?>(json['monthlyBudgetArs']),
       lastSyncedAt: serializer.fromJson<DateTime?>(json['lastSyncedAt']),
     );
@@ -2768,6 +3019,14 @@ class UserPreferencesEntity extends DataClass
       'freeMaxLists': serializer.toJson<int>(freeMaxLists),
       'basicMaxLists': serializer.toJson<int>(basicMaxLists),
       'proMaxLists': serializer.toJson<int>(proMaxLists),
+      'dailyAiCount': serializer.toJson<int>(dailyAiCount),
+      'lastAiDate': serializer.toJson<String?>(lastAiDate),
+      'freeDailyAiLimit': serializer.toJson<int>(freeDailyAiLimit),
+      'basicDailyAiLimit': serializer.toJson<int>(basicDailyAiLimit),
+      'proDailyAiLimit': serializer.toJson<int>(proDailyAiLimit),
+      'freeMaxAiChars': serializer.toJson<int>(freeMaxAiChars),
+      'basicMaxAiChars': serializer.toJson<int>(basicMaxAiChars),
+      'proMaxAiChars': serializer.toJson<int>(proMaxAiChars),
       'monthlyBudgetArs': serializer.toJson<double?>(monthlyBudgetArs),
       'lastSyncedAt': serializer.toJson<DateTime?>(lastSyncedAt),
     };
@@ -2788,6 +3047,14 @@ class UserPreferencesEntity extends DataClass
     int? freeMaxLists,
     int? basicMaxLists,
     int? proMaxLists,
+    int? dailyAiCount,
+    Value<String?> lastAiDate = const Value.absent(),
+    int? freeDailyAiLimit,
+    int? basicDailyAiLimit,
+    int? proDailyAiLimit,
+    int? freeMaxAiChars,
+    int? basicMaxAiChars,
+    int? proMaxAiChars,
     Value<double?> monthlyBudgetArs = const Value.absent(),
     Value<DateTime?> lastSyncedAt = const Value.absent(),
   }) => UserPreferencesEntity(
@@ -2807,6 +3074,14 @@ class UserPreferencesEntity extends DataClass
     freeMaxLists: freeMaxLists ?? this.freeMaxLists,
     basicMaxLists: basicMaxLists ?? this.basicMaxLists,
     proMaxLists: proMaxLists ?? this.proMaxLists,
+    dailyAiCount: dailyAiCount ?? this.dailyAiCount,
+    lastAiDate: lastAiDate.present ? lastAiDate.value : this.lastAiDate,
+    freeDailyAiLimit: freeDailyAiLimit ?? this.freeDailyAiLimit,
+    basicDailyAiLimit: basicDailyAiLimit ?? this.basicDailyAiLimit,
+    proDailyAiLimit: proDailyAiLimit ?? this.proDailyAiLimit,
+    freeMaxAiChars: freeMaxAiChars ?? this.freeMaxAiChars,
+    basicMaxAiChars: basicMaxAiChars ?? this.basicMaxAiChars,
+    proMaxAiChars: proMaxAiChars ?? this.proMaxAiChars,
     monthlyBudgetArs: monthlyBudgetArs.present
         ? monthlyBudgetArs.value
         : this.monthlyBudgetArs,
@@ -2848,6 +3123,30 @@ class UserPreferencesEntity extends DataClass
       proMaxLists: data.proMaxLists.present
           ? data.proMaxLists.value
           : this.proMaxLists,
+      dailyAiCount: data.dailyAiCount.present
+          ? data.dailyAiCount.value
+          : this.dailyAiCount,
+      lastAiDate: data.lastAiDate.present
+          ? data.lastAiDate.value
+          : this.lastAiDate,
+      freeDailyAiLimit: data.freeDailyAiLimit.present
+          ? data.freeDailyAiLimit.value
+          : this.freeDailyAiLimit,
+      basicDailyAiLimit: data.basicDailyAiLimit.present
+          ? data.basicDailyAiLimit.value
+          : this.basicDailyAiLimit,
+      proDailyAiLimit: data.proDailyAiLimit.present
+          ? data.proDailyAiLimit.value
+          : this.proDailyAiLimit,
+      freeMaxAiChars: data.freeMaxAiChars.present
+          ? data.freeMaxAiChars.value
+          : this.freeMaxAiChars,
+      basicMaxAiChars: data.basicMaxAiChars.present
+          ? data.basicMaxAiChars.value
+          : this.basicMaxAiChars,
+      proMaxAiChars: data.proMaxAiChars.present
+          ? data.proMaxAiChars.value
+          : this.proMaxAiChars,
       monthlyBudgetArs: data.monthlyBudgetArs.present
           ? data.monthlyBudgetArs.value
           : this.monthlyBudgetArs,
@@ -2874,6 +3173,14 @@ class UserPreferencesEntity extends DataClass
           ..write('freeMaxLists: $freeMaxLists, ')
           ..write('basicMaxLists: $basicMaxLists, ')
           ..write('proMaxLists: $proMaxLists, ')
+          ..write('dailyAiCount: $dailyAiCount, ')
+          ..write('lastAiDate: $lastAiDate, ')
+          ..write('freeDailyAiLimit: $freeDailyAiLimit, ')
+          ..write('basicDailyAiLimit: $basicDailyAiLimit, ')
+          ..write('proDailyAiLimit: $proDailyAiLimit, ')
+          ..write('freeMaxAiChars: $freeMaxAiChars, ')
+          ..write('basicMaxAiChars: $basicMaxAiChars, ')
+          ..write('proMaxAiChars: $proMaxAiChars, ')
           ..write('monthlyBudgetArs: $monthlyBudgetArs, ')
           ..write('lastSyncedAt: $lastSyncedAt')
           ..write(')'))
@@ -2881,7 +3188,7 @@ class UserPreferencesEntity extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     city,
     themeMode,
@@ -2896,9 +3203,17 @@ class UserPreferencesEntity extends DataClass
     freeMaxLists,
     basicMaxLists,
     proMaxLists,
+    dailyAiCount,
+    lastAiDate,
+    freeDailyAiLimit,
+    basicDailyAiLimit,
+    proDailyAiLimit,
+    freeMaxAiChars,
+    basicMaxAiChars,
+    proMaxAiChars,
     monthlyBudgetArs,
     lastSyncedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2917,6 +3232,14 @@ class UserPreferencesEntity extends DataClass
           other.freeMaxLists == this.freeMaxLists &&
           other.basicMaxLists == this.basicMaxLists &&
           other.proMaxLists == this.proMaxLists &&
+          other.dailyAiCount == this.dailyAiCount &&
+          other.lastAiDate == this.lastAiDate &&
+          other.freeDailyAiLimit == this.freeDailyAiLimit &&
+          other.basicDailyAiLimit == this.basicDailyAiLimit &&
+          other.proDailyAiLimit == this.proDailyAiLimit &&
+          other.freeMaxAiChars == this.freeMaxAiChars &&
+          other.basicMaxAiChars == this.basicMaxAiChars &&
+          other.proMaxAiChars == this.proMaxAiChars &&
           other.monthlyBudgetArs == this.monthlyBudgetArs &&
           other.lastSyncedAt == this.lastSyncedAt);
 }
@@ -2936,6 +3259,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
   final Value<int> freeMaxLists;
   final Value<int> basicMaxLists;
   final Value<int> proMaxLists;
+  final Value<int> dailyAiCount;
+  final Value<String?> lastAiDate;
+  final Value<int> freeDailyAiLimit;
+  final Value<int> basicDailyAiLimit;
+  final Value<int> proDailyAiLimit;
+  final Value<int> freeMaxAiChars;
+  final Value<int> basicMaxAiChars;
+  final Value<int> proMaxAiChars;
   final Value<double?> monthlyBudgetArs;
   final Value<DateTime?> lastSyncedAt;
   const LocalPreferencesCompanion({
@@ -2953,6 +3284,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.freeMaxLists = const Value.absent(),
     this.basicMaxLists = const Value.absent(),
     this.proMaxLists = const Value.absent(),
+    this.dailyAiCount = const Value.absent(),
+    this.lastAiDate = const Value.absent(),
+    this.freeDailyAiLimit = const Value.absent(),
+    this.basicDailyAiLimit = const Value.absent(),
+    this.proDailyAiLimit = const Value.absent(),
+    this.freeMaxAiChars = const Value.absent(),
+    this.basicMaxAiChars = const Value.absent(),
+    this.proMaxAiChars = const Value.absent(),
     this.monthlyBudgetArs = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
   });
@@ -2971,6 +3310,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.freeMaxLists = const Value.absent(),
     this.basicMaxLists = const Value.absent(),
     this.proMaxLists = const Value.absent(),
+    this.dailyAiCount = const Value.absent(),
+    this.lastAiDate = const Value.absent(),
+    this.freeDailyAiLimit = const Value.absent(),
+    this.basicDailyAiLimit = const Value.absent(),
+    this.proDailyAiLimit = const Value.absent(),
+    this.freeMaxAiChars = const Value.absent(),
+    this.basicMaxAiChars = const Value.absent(),
+    this.proMaxAiChars = const Value.absent(),
     this.monthlyBudgetArs = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
   });
@@ -2989,6 +3336,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Expression<int>? freeMaxLists,
     Expression<int>? basicMaxLists,
     Expression<int>? proMaxLists,
+    Expression<int>? dailyAiCount,
+    Expression<String>? lastAiDate,
+    Expression<int>? freeDailyAiLimit,
+    Expression<int>? basicDailyAiLimit,
+    Expression<int>? proDailyAiLimit,
+    Expression<int>? freeMaxAiChars,
+    Expression<int>? basicMaxAiChars,
+    Expression<int>? proMaxAiChars,
     Expression<double>? monthlyBudgetArs,
     Expression<DateTime>? lastSyncedAt,
   }) {
@@ -3008,6 +3363,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       if (freeMaxLists != null) 'free_max_lists': freeMaxLists,
       if (basicMaxLists != null) 'basic_max_lists': basicMaxLists,
       if (proMaxLists != null) 'pro_max_lists': proMaxLists,
+      if (dailyAiCount != null) 'daily_ai_count': dailyAiCount,
+      if (lastAiDate != null) 'last_ai_date': lastAiDate,
+      if (freeDailyAiLimit != null) 'free_daily_ai_limit': freeDailyAiLimit,
+      if (basicDailyAiLimit != null) 'basic_daily_ai_limit': basicDailyAiLimit,
+      if (proDailyAiLimit != null) 'pro_daily_ai_limit': proDailyAiLimit,
+      if (freeMaxAiChars != null) 'free_max_ai_chars': freeMaxAiChars,
+      if (basicMaxAiChars != null) 'basic_max_ai_chars': basicMaxAiChars,
+      if (proMaxAiChars != null) 'pro_max_ai_chars': proMaxAiChars,
       if (monthlyBudgetArs != null) 'monthly_budget_ars': monthlyBudgetArs,
       if (lastSyncedAt != null) 'last_synced_at': lastSyncedAt,
     });
@@ -3028,6 +3391,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Value<int>? freeMaxLists,
     Value<int>? basicMaxLists,
     Value<int>? proMaxLists,
+    Value<int>? dailyAiCount,
+    Value<String?>? lastAiDate,
+    Value<int>? freeDailyAiLimit,
+    Value<int>? basicDailyAiLimit,
+    Value<int>? proDailyAiLimit,
+    Value<int>? freeMaxAiChars,
+    Value<int>? basicMaxAiChars,
+    Value<int>? proMaxAiChars,
     Value<double?>? monthlyBudgetArs,
     Value<DateTime?>? lastSyncedAt,
   }) {
@@ -3046,6 +3417,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       freeMaxLists: freeMaxLists ?? this.freeMaxLists,
       basicMaxLists: basicMaxLists ?? this.basicMaxLists,
       proMaxLists: proMaxLists ?? this.proMaxLists,
+      dailyAiCount: dailyAiCount ?? this.dailyAiCount,
+      lastAiDate: lastAiDate ?? this.lastAiDate,
+      freeDailyAiLimit: freeDailyAiLimit ?? this.freeDailyAiLimit,
+      basicDailyAiLimit: basicDailyAiLimit ?? this.basicDailyAiLimit,
+      proDailyAiLimit: proDailyAiLimit ?? this.proDailyAiLimit,
+      freeMaxAiChars: freeMaxAiChars ?? this.freeMaxAiChars,
+      basicMaxAiChars: basicMaxAiChars ?? this.basicMaxAiChars,
+      proMaxAiChars: proMaxAiChars ?? this.proMaxAiChars,
       monthlyBudgetArs: monthlyBudgetArs ?? this.monthlyBudgetArs,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
     );
@@ -3096,6 +3475,30 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     if (proMaxLists.present) {
       map['pro_max_lists'] = Variable<int>(proMaxLists.value);
     }
+    if (dailyAiCount.present) {
+      map['daily_ai_count'] = Variable<int>(dailyAiCount.value);
+    }
+    if (lastAiDate.present) {
+      map['last_ai_date'] = Variable<String>(lastAiDate.value);
+    }
+    if (freeDailyAiLimit.present) {
+      map['free_daily_ai_limit'] = Variable<int>(freeDailyAiLimit.value);
+    }
+    if (basicDailyAiLimit.present) {
+      map['basic_daily_ai_limit'] = Variable<int>(basicDailyAiLimit.value);
+    }
+    if (proDailyAiLimit.present) {
+      map['pro_daily_ai_limit'] = Variable<int>(proDailyAiLimit.value);
+    }
+    if (freeMaxAiChars.present) {
+      map['free_max_ai_chars'] = Variable<int>(freeMaxAiChars.value);
+    }
+    if (basicMaxAiChars.present) {
+      map['basic_max_ai_chars'] = Variable<int>(basicMaxAiChars.value);
+    }
+    if (proMaxAiChars.present) {
+      map['pro_max_ai_chars'] = Variable<int>(proMaxAiChars.value);
+    }
     if (monthlyBudgetArs.present) {
       map['monthly_budget_ars'] = Variable<double>(monthlyBudgetArs.value);
     }
@@ -3122,6 +3525,14 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
           ..write('freeMaxLists: $freeMaxLists, ')
           ..write('basicMaxLists: $basicMaxLists, ')
           ..write('proMaxLists: $proMaxLists, ')
+          ..write('dailyAiCount: $dailyAiCount, ')
+          ..write('lastAiDate: $lastAiDate, ')
+          ..write('freeDailyAiLimit: $freeDailyAiLimit, ')
+          ..write('basicDailyAiLimit: $basicDailyAiLimit, ')
+          ..write('proDailyAiLimit: $proDailyAiLimit, ')
+          ..write('freeMaxAiChars: $freeMaxAiChars, ')
+          ..write('basicMaxAiChars: $basicMaxAiChars, ')
+          ..write('proMaxAiChars: $proMaxAiChars, ')
           ..write('monthlyBudgetArs: $monthlyBudgetArs, ')
           ..write('lastSyncedAt: $lastSyncedAt')
           ..write(')'))
@@ -6004,6 +6415,14 @@ typedef $$LocalPreferencesTableCreateCompanionBuilder =
       Value<int> freeMaxLists,
       Value<int> basicMaxLists,
       Value<int> proMaxLists,
+      Value<int> dailyAiCount,
+      Value<String?> lastAiDate,
+      Value<int> freeDailyAiLimit,
+      Value<int> basicDailyAiLimit,
+      Value<int> proDailyAiLimit,
+      Value<int> freeMaxAiChars,
+      Value<int> basicMaxAiChars,
+      Value<int> proMaxAiChars,
       Value<double?> monthlyBudgetArs,
       Value<DateTime?> lastSyncedAt,
     });
@@ -6023,6 +6442,14 @@ typedef $$LocalPreferencesTableUpdateCompanionBuilder =
       Value<int> freeMaxLists,
       Value<int> basicMaxLists,
       Value<int> proMaxLists,
+      Value<int> dailyAiCount,
+      Value<String?> lastAiDate,
+      Value<int> freeDailyAiLimit,
+      Value<int> basicDailyAiLimit,
+      Value<int> proDailyAiLimit,
+      Value<int> freeMaxAiChars,
+      Value<int> basicMaxAiChars,
+      Value<int> proMaxAiChars,
       Value<double?> monthlyBudgetArs,
       Value<DateTime?> lastSyncedAt,
     });
@@ -6103,6 +6530,46 @@ class $$LocalPreferencesTableFilterComposer
 
   ColumnFilters<int> get proMaxLists => $composableBuilder(
     column: $table.proMaxLists,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dailyAiCount => $composableBuilder(
+    column: $table.dailyAiCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastAiDate => $composableBuilder(
+    column: $table.lastAiDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get freeDailyAiLimit => $composableBuilder(
+    column: $table.freeDailyAiLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get basicDailyAiLimit => $composableBuilder(
+    column: $table.basicDailyAiLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get proDailyAiLimit => $composableBuilder(
+    column: $table.proDailyAiLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get freeMaxAiChars => $composableBuilder(
+    column: $table.freeMaxAiChars,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get basicMaxAiChars => $composableBuilder(
+    column: $table.basicMaxAiChars,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get proMaxAiChars => $composableBuilder(
+    column: $table.proMaxAiChars,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6196,6 +6663,46 @@ class $$LocalPreferencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dailyAiCount => $composableBuilder(
+    column: $table.dailyAiCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastAiDate => $composableBuilder(
+    column: $table.lastAiDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get freeDailyAiLimit => $composableBuilder(
+    column: $table.freeDailyAiLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get basicDailyAiLimit => $composableBuilder(
+    column: $table.basicDailyAiLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get proDailyAiLimit => $composableBuilder(
+    column: $table.proDailyAiLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get freeMaxAiChars => $composableBuilder(
+    column: $table.freeMaxAiChars,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get basicMaxAiChars => $composableBuilder(
+    column: $table.basicMaxAiChars,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get proMaxAiChars => $composableBuilder(
+    column: $table.proMaxAiChars,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get monthlyBudgetArs => $composableBuilder(
     column: $table.monthlyBudgetArs,
     builder: (column) => ColumnOrderings(column),
@@ -6278,6 +6785,46 @@ class $$LocalPreferencesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get dailyAiCount => $composableBuilder(
+    column: $table.dailyAiCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastAiDate => $composableBuilder(
+    column: $table.lastAiDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get freeDailyAiLimit => $composableBuilder(
+    column: $table.freeDailyAiLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get basicDailyAiLimit => $composableBuilder(
+    column: $table.basicDailyAiLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get proDailyAiLimit => $composableBuilder(
+    column: $table.proDailyAiLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get freeMaxAiChars => $composableBuilder(
+    column: $table.freeMaxAiChars,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get basicMaxAiChars => $composableBuilder(
+    column: $table.basicMaxAiChars,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get proMaxAiChars => $composableBuilder(
+    column: $table.proMaxAiChars,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get monthlyBudgetArs => $composableBuilder(
     column: $table.monthlyBudgetArs,
     builder: (column) => column,
@@ -6340,6 +6887,14 @@ class $$LocalPreferencesTableTableManager
                 Value<int> freeMaxLists = const Value.absent(),
                 Value<int> basicMaxLists = const Value.absent(),
                 Value<int> proMaxLists = const Value.absent(),
+                Value<int> dailyAiCount = const Value.absent(),
+                Value<String?> lastAiDate = const Value.absent(),
+                Value<int> freeDailyAiLimit = const Value.absent(),
+                Value<int> basicDailyAiLimit = const Value.absent(),
+                Value<int> proDailyAiLimit = const Value.absent(),
+                Value<int> freeMaxAiChars = const Value.absent(),
+                Value<int> basicMaxAiChars = const Value.absent(),
+                Value<int> proMaxAiChars = const Value.absent(),
                 Value<double?> monthlyBudgetArs = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
               }) => LocalPreferencesCompanion(
@@ -6357,6 +6912,14 @@ class $$LocalPreferencesTableTableManager
                 freeMaxLists: freeMaxLists,
                 basicMaxLists: basicMaxLists,
                 proMaxLists: proMaxLists,
+                dailyAiCount: dailyAiCount,
+                lastAiDate: lastAiDate,
+                freeDailyAiLimit: freeDailyAiLimit,
+                basicDailyAiLimit: basicDailyAiLimit,
+                proDailyAiLimit: proDailyAiLimit,
+                freeMaxAiChars: freeMaxAiChars,
+                basicMaxAiChars: basicMaxAiChars,
+                proMaxAiChars: proMaxAiChars,
                 monthlyBudgetArs: monthlyBudgetArs,
                 lastSyncedAt: lastSyncedAt,
               ),
@@ -6376,6 +6939,14 @@ class $$LocalPreferencesTableTableManager
                 Value<int> freeMaxLists = const Value.absent(),
                 Value<int> basicMaxLists = const Value.absent(),
                 Value<int> proMaxLists = const Value.absent(),
+                Value<int> dailyAiCount = const Value.absent(),
+                Value<String?> lastAiDate = const Value.absent(),
+                Value<int> freeDailyAiLimit = const Value.absent(),
+                Value<int> basicDailyAiLimit = const Value.absent(),
+                Value<int> proDailyAiLimit = const Value.absent(),
+                Value<int> freeMaxAiChars = const Value.absent(),
+                Value<int> basicMaxAiChars = const Value.absent(),
+                Value<int> proMaxAiChars = const Value.absent(),
                 Value<double?> monthlyBudgetArs = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
               }) => LocalPreferencesCompanion.insert(
@@ -6393,6 +6964,14 @@ class $$LocalPreferencesTableTableManager
                 freeMaxLists: freeMaxLists,
                 basicMaxLists: basicMaxLists,
                 proMaxLists: proMaxLists,
+                dailyAiCount: dailyAiCount,
+                lastAiDate: lastAiDate,
+                freeDailyAiLimit: freeDailyAiLimit,
+                basicDailyAiLimit: basicDailyAiLimit,
+                proDailyAiLimit: proDailyAiLimit,
+                freeMaxAiChars: freeMaxAiChars,
+                basicMaxAiChars: basicMaxAiChars,
+                proMaxAiChars: proMaxAiChars,
                 monthlyBudgetArs: monthlyBudgetArs,
                 lastSyncedAt: lastSyncedAt,
               ),

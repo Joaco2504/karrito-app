@@ -147,6 +147,11 @@ final effectivePlanTierProvider = Provider<String>((ref) {
   return ref.watch(preferencesProvider).value?.planTier ?? KarritoPlanTier.free;
 });
 
+final aiUsageSnapshotProvider = Provider<AiUsageSnapshot>((ref) {
+  final prefs = ref.watch(preferencesProvider).value;
+  return ShoppingRepository.resolveAiUsageSnapshot(prefs);
+});
+
 final maxActiveListsForPlanProvider = Provider<int>((ref) {
   final prefs = ref.watch(preferencesProvider).value;
   final tier = prefs?.planTier ?? KarritoPlanTier.free;
@@ -196,6 +201,10 @@ class ShoppingUiState {
     this.diagnosticDialogMessage,
     this.diagnosticDialogTechnicalDetail,
     this.diagnosticDialogVersion = 0,
+    this.aiLimitDialogTitle,
+    this.aiLimitDialogMessage,
+    this.aiLimitDialogShowPlansButton = true,
+    this.aiLimitDialogVersion = 0,
   });
 
   final bool isSubmitting;
@@ -212,6 +221,10 @@ class ShoppingUiState {
   final String? diagnosticDialogMessage;
   final String? diagnosticDialogTechnicalDetail;
   final int diagnosticDialogVersion;
+  final String? aiLimitDialogTitle;
+  final String? aiLimitDialogMessage;
+  final bool aiLimitDialogShowPlansButton;
+  final int aiLimitDialogVersion;
 
   ShoppingUiState copyWith({
     bool? isSubmitting,
@@ -229,6 +242,10 @@ class ShoppingUiState {
     String? diagnosticDialogMessage,
     String? diagnosticDialogTechnicalDetail,
     int? diagnosticDialogVersion,
+    String? aiLimitDialogTitle,
+    String? aiLimitDialogMessage,
+    bool? aiLimitDialogShowPlansButton,
+    int? aiLimitDialogVersion,
   }) {
     return ShoppingUiState(
       isSubmitting: isSubmitting ?? this.isSubmitting,
@@ -254,6 +271,11 @@ class ShoppingUiState {
           this.diagnosticDialogTechnicalDetail,
       diagnosticDialogVersion:
           diagnosticDialogVersion ?? this.diagnosticDialogVersion,
+      aiLimitDialogTitle: aiLimitDialogTitle ?? this.aiLimitDialogTitle,
+      aiLimitDialogMessage: aiLimitDialogMessage ?? this.aiLimitDialogMessage,
+      aiLimitDialogShowPlansButton:
+          aiLimitDialogShowPlansButton ?? this.aiLimitDialogShowPlansButton,
+      aiLimitDialogVersion: aiLimitDialogVersion ?? this.aiLimitDialogVersion,
     );
   }
 }
@@ -283,6 +305,16 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       diagnosticDialogMessage: message,
       diagnosticDialogTechnicalDetail: technicalDetail,
       diagnosticDialogVersion: state.diagnosticDialogVersion + 1,
+    );
+  }
+
+  void _emitAiLimitDialog({required String title, required String message}) {
+    final canUpgrade = ref.read(aiUsageSnapshotProvider).canUpgrade;
+    state = state.copyWith(
+      aiLimitDialogTitle: title,
+      aiLimitDialogMessage: message,
+      aiLimitDialogShowPlansButton: canUpgrade,
+      aiLimitDialogVersion: state.aiLimitDialogVersion + 1,
     );
   }
 
@@ -335,6 +367,18 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       return true;
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
+      return false;
+    } on AiQuotaExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiLimitDialogTitle,
+        message: e.userMessage,
+      );
+      return false;
+    } on AiCharacterLimitExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiCharLimitDialogTitle,
+        message: e.userMessage,
+      );
       return false;
     } on AiClassifierException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
@@ -394,6 +438,20 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       if (resolved > 0) {
         _emitFeedback(AppStrings.reprocessSuccessNotice);
         _triggerBackgroundSync();
+      }
+    } on AiQuotaExceededException catch (e) {
+      if (userTriggered) {
+        _emitAiLimitDialog(
+          title: AppStrings.aiLimitDialogTitle,
+          message: e.userMessage,
+        );
+      }
+    } on AiCharacterLimitExceededException catch (e) {
+      if (userTriggered) {
+        _emitAiLimitDialog(
+          title: AppStrings.aiCharLimitDialogTitle,
+          message: e.userMessage,
+        );
       }
     } on AiClassifierException catch (e) {
       if (userTriggered) {
@@ -791,6 +849,12 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       }
       _triggerBackgroundSync();
       return outcome.addedCount > 0;
+    } on AiQuotaExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiLimitDialogTitle,
+        message: e.userMessage,
+      );
+      return false;
     } on AiClassifierException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
@@ -827,6 +891,12 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       }
       _triggerBackgroundSync();
       return outcome.addedCount > 0;
+    } on AiQuotaExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiLimitDialogTitle,
+        message: e.userMessage,
+      );
+      return false;
     } on AiClassifierException catch (e) {
       _emitFeedback(e.userMessage, isError: true);
       return false;
@@ -856,6 +926,18 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       return outcome.addedCount > 0;
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
+      return false;
+    } on AiQuotaExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiLimitDialogTitle,
+        message: e.userMessage,
+      );
+      return false;
+    } on AiCharacterLimitExceededException catch (e) {
+      _emitAiLimitDialog(
+        title: AppStrings.aiCharLimitDialogTitle,
+        message: e.userMessage,
+      );
       return false;
     } on AiClassifierException catch (e) {
       _emitFeedback(e.userMessage, isError: true);

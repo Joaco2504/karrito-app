@@ -27,7 +27,27 @@ class AiOfflineOrNetworkException extends AiClassifierException {
 class AiQuotaExceededException extends AiClassifierException {
   const AiQuotaExceededException([
     super.userMessage = AppStrings.dailyLimitError,
+    this.dailyLimit,
+    this.usedToday,
+    this.planTier,
   ]);
+
+  final int? dailyLimit;
+  final int? usedToday;
+  final String? planTier;
+}
+
+class AiCharacterLimitExceededException extends AiClassifierException {
+  const AiCharacterLimitExceededException({
+    required String userMessage,
+    required this.maxChars,
+    required this.actualChars,
+    this.planTier,
+  }) : super(userMessage);
+
+  final int maxChars;
+  final int actualChars;
+  final String? planTier;
 }
 
 class AiUserBannedException extends AiClassifierException {
@@ -229,10 +249,34 @@ class SupabaseAiClassifierService implements AiClassifierService {
       final serverMessage = details?['error']?.toString().trim();
 
       if (code == 'DAILY_LIMIT_REACHED' || e.status == 429) {
+        final parsedLimit = int.tryParse(details?['limit']?.toString() ?? '');
+        final parsedUsed = int.tryParse(details?['used']?.toString() ?? '');
         throw AiQuotaExceededException(
           (serverMessage != null && serverMessage.isNotEmpty)
               ? serverMessage
               : AppStrings.dailyLimitError,
+          parsedLimit,
+          parsedUsed,
+        );
+      }
+
+      if (code == 'TEXT_TOO_LONG') {
+        final parsedMax =
+            int.tryParse(details?['max_chars']?.toString() ?? '') ?? 500;
+        final parsedLen =
+            int.tryParse(details?['length']?.toString() ?? '') ??
+            trimmed.length;
+        throw AiCharacterLimitExceededException(
+          userMessage: (serverMessage != null && serverMessage.isNotEmpty)
+              ? serverMessage
+              : AppStrings.aiCharLimitDialogBody(
+                  maxChars: parsedMax,
+                  actualChars: parsedLen,
+                  planName: 'tu plan',
+                  canUpgrade: true,
+                ),
+          maxChars: parsedMax,
+          actualChars: parsedLen,
         );
       }
 
@@ -345,10 +389,34 @@ class SupabaseAiClassifierService implements AiClassifierService {
         );
       }
       if (code == 'DAILY_LIMIT_REACHED' || e.status == 429) {
+        final parsedLimit = int.tryParse(details?['limit']?.toString() ?? '');
+        final parsedUsed = int.tryParse(details?['used']?.toString() ?? '');
         throw AiQuotaExceededException(
           (serverMessage != null && serverMessage.isNotEmpty)
               ? serverMessage
               : AppStrings.dailyLimitError,
+          parsedLimit,
+          parsedUsed,
+        );
+      }
+
+      if (code == 'TEXT_TOO_LONG') {
+        final parsedMax =
+            int.tryParse(details?['max_chars']?.toString() ?? '') ?? 500;
+        final parsedLen =
+            int.tryParse(details?['length']?.toString() ?? '') ??
+            (body['text']?.toString().length ?? parsedMax);
+        throw AiCharacterLimitExceededException(
+          userMessage: (serverMessage != null && serverMessage.isNotEmpty)
+              ? serverMessage
+              : AppStrings.aiCharLimitDialogBody(
+                  maxChars: parsedMax,
+                  actualChars: parsedLen,
+                  planName: 'tu plan',
+                  canUpgrade: true,
+                ),
+          maxChars: parsedMax,
+          actualChars: parsedLen,
         );
       }
       if (code == 'USER_BANNED' || e.status == 403) {

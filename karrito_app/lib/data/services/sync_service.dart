@@ -428,13 +428,23 @@ class SupabaseSyncService implements SyncService {
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         client
             .from('users_profile')
-            .select('plan_tier')
+            .select('plan_tier, daily_ai_count, last_ai_date')
             .eq('id', uid)
             .maybeSingle(),
-        client.from('app_config').select('key, value').inFilter(
-          'key',
-          const <String>['free_max_lists', 'basic_max_lists', 'pro_max_lists'],
-        ),
+        client
+            .from('app_config')
+            .select('key, value')
+            .inFilter('key', const <String>[
+              'free_max_lists',
+              'basic_max_lists',
+              'pro_max_lists',
+              'free_daily_ai_limit',
+              'basic_daily_ai_limit',
+              'pro_daily_ai_limit',
+              'free_max_ai_chars',
+              'basic_max_ai_chars',
+              'pro_max_ai_chars',
+            ]),
       ]);
 
       final profileRow = results[0] as Map<String, dynamic>?;
@@ -463,11 +473,47 @@ class SupabaseSyncService implements SyncService {
       final freeMax = parsePositive('free_max_lists');
       final basicMax = parsePositive('basic_max_lists');
       final proMax = parsePositive('pro_max_lists');
+      final freeDailyAi = parsePositive('free_daily_ai_limit');
+      final basicDailyAi = parsePositive('basic_daily_ai_limit');
+      final proDailyAi = parsePositive('pro_daily_ai_limit');
+      final freeMaxChars = parsePositive('free_max_ai_chars');
+      final basicMaxChars = parsePositive('basic_max_ai_chars');
+      final proMaxChars = parsePositive('pro_max_ai_chars');
+
+      // Sync daily AI usage from Supabase for today's local date (taking the
+      // max of local & server counts so multi-device linked accounts stay in sync).
+      final todayLocal = ShoppingRepository.formatLocalDate(DateTime.now());
+      final remoteDate = profileRow?['last_ai_date']?.toString().trim();
+      final remoteDailyCount =
+          int.tryParse(profileRow?['daily_ai_count']?.toString() ?? '') ?? 0;
+
+      int? syncedDailyCount;
+      String? syncedDate;
+      if (remoteDate == todayLocal && remoteDailyCount >= 0) {
+        final localPrefs = await (_db.select(
+          _db.localPreferences,
+        )..where((t) => t.id.equals(1))).getSingleOrNull();
+        final localTodayCount =
+            (localPrefs != null && localPrefs.lastAiDate == todayLocal)
+            ? localPrefs.dailyAiCount
+            : 0;
+        syncedDailyCount = remoteDailyCount > localTodayCount
+            ? remoteDailyCount
+            : localTodayCount;
+        syncedDate = todayLocal;
+      }
 
       if (validPlan != null ||
           freeMax != null ||
           basicMax != null ||
-          proMax != null) {
+          proMax != null ||
+          freeDailyAi != null ||
+          basicDailyAi != null ||
+          proDailyAi != null ||
+          freeMaxChars != null ||
+          basicMaxChars != null ||
+          proMaxChars != null ||
+          syncedDailyCount != null) {
         await (_db.update(
           _db.localPreferences,
         )..where((t) => t.id.equals(1))).write(
@@ -482,6 +528,30 @@ class SupabaseSyncService implements SyncService {
                 ? Value(basicMax)
                 : const Value.absent(),
             proMaxLists: proMax != null ? Value(proMax) : const Value.absent(),
+            freeDailyAiLimit: freeDailyAi != null
+                ? Value(freeDailyAi)
+                : const Value.absent(),
+            basicDailyAiLimit: basicDailyAi != null
+                ? Value(basicDailyAi)
+                : const Value.absent(),
+            proDailyAiLimit: proDailyAi != null
+                ? Value(proDailyAi)
+                : const Value.absent(),
+            freeMaxAiChars: freeMaxChars != null
+                ? Value(freeMaxChars)
+                : const Value.absent(),
+            basicMaxAiChars: basicMaxChars != null
+                ? Value(basicMaxChars)
+                : const Value.absent(),
+            proMaxAiChars: proMaxChars != null
+                ? Value(proMaxChars)
+                : const Value.absent(),
+            dailyAiCount: syncedDailyCount != null
+                ? Value(syncedDailyCount)
+                : const Value.absent(),
+            lastAiDate: syncedDate != null
+                ? Value(syncedDate)
+                : const Value.absent(),
           ),
         );
       }

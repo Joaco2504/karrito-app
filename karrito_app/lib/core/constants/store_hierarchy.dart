@@ -19,6 +19,7 @@ class StoreHierarchy {
 
   static const List<String> storeOrder = <String>[
     'Supermercado',
+    'Limpieza',
     'Ferretería / Corralón',
     'Farmacia',
     'Librería / Papelería',
@@ -40,10 +41,16 @@ class StoreHierarchy {
       'Panadería',
       'Almacén',
       'Bebidas',
-      'Limpieza',
       'Perfumería e Higiene',
       'Congelados',
       'Mascotas',
+    ],
+    'Limpieza': <String>[
+      'Cocina y vajilla',
+      'Pisos y superficies',
+      'Baño',
+      'Lavadero',
+      'Bolsas y descartables',
     ],
     'Ferretería / Corralón': <String>[
       'Fijaciones',
@@ -135,6 +142,9 @@ class StoreHierarchy {
       }
     }
     if (cleaned.contains('super')) return 'Supermercado';
+    if (cleaned.contains('limpiez') || cleaned.contains('lavand')) {
+      return 'Limpieza';
+    }
     if (cleaned.contains('ferret') || cleaned.contains('corralon')) {
       return 'Ferretería / Corralón';
     }

@@ -21,6 +21,12 @@ class StoreVisuals {
         color: Color(0xFF8B5CF6),
       );
     }
+    if (key.contains('limpiez')) {
+      return const CategoryVisual(
+        icon: Icons.cleaning_services_rounded,
+        color: Color(0xFF06B6D4),
+      );
+    }
     if (key.contains('ferret') || key.contains('corral')) {
       return const CategoryVisual(
         icon: Icons.handyman_rounded,
@@ -129,10 +135,30 @@ class StoreVisuals {
         color: Color(0xFF0EA5E9),
       );
     }
-    if (key.contains('limpiez')) {
+    if (key.contains('limpiez') ||
+        key.contains('pisos') ||
+        key.contains('superfic')) {
       return const CategoryVisual(
         icon: Icons.cleaning_services_rounded,
         color: Color(0xFF06B6D4),
+      );
+    }
+    if (key == 'baño' || key == 'bano' || key.contains('baño')) {
+      return const CategoryVisual(
+        icon: Icons.bathtub_outlined,
+        color: Color(0xFF0EA5E9),
+      );
+    }
+    if (key.contains('lavader')) {
+      return const CategoryVisual(
+        icon: Icons.local_laundry_service_rounded,
+        color: Color(0xFF3B82F6),
+      );
+    }
+    if (key.contains('bolsa') || key.contains('descart')) {
+      return const CategoryVisual(
+        icon: Icons.delete_outline_rounded,
+        color: Color(0xFF14B8A6),
       );
     }
     if (key.contains('perfum') ||

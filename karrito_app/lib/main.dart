@@ -15,6 +15,7 @@ import 'data/services/sync_service.dart';
 import 'providers/core_providers.dart';
 import 'providers/shopping_providers.dart';
 import 'ui/screens/onboarding_screen.dart';
+import 'ui/screens/plans_screen.dart';
 import 'ui/screens/shopping_list_screen.dart';
 import 'ui/widgets/karrito_asset_icon.dart';
 import 'ui/widgets/karrito_toast.dart';
@@ -386,6 +387,54 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     );
   }
 
+  Future<void> _showAiLimitDialog({
+    required String title,
+    required String message,
+    required bool showPlansButton,
+  }) async {
+    final navContext = _navigatorKey.currentContext;
+    if (navContext == null || !mounted) return;
+
+    final openPlans = await showDialog<bool>(
+      context: navContext,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final karritoColors = theme.extension<KarritoColors>()!;
+        return AlertDialog(
+          icon: Icon(
+            Icons.auto_awesome_rounded,
+            size: 28,
+            color: karritoColors.accentSoft,
+          ),
+          title: Text(title),
+          content: Text(message, style: theme.textTheme.bodyMedium),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(AppStrings.closeDialogButton),
+            ),
+            if (showPlansButton)
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: karritoColors.cta,
+                  foregroundColor: karritoColors.onCta,
+                ),
+                child: const Text(AppStrings.viewPlansButton),
+              ),
+          ],
+        );
+      },
+    );
+
+    if (openPlans == true && mounted) {
+      final latestContext = _navigatorKey.currentContext;
+      if (latestContext != null && latestContext.mounted) {
+        await PlansScreen.open(latestContext);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<ShoppingUiState>(shoppingControllerProvider, (previous, next) {
@@ -411,6 +460,17 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
             message:
                 next.diagnosticDialogMessage ?? AppStrings.googleTokenError,
             technicalDetail: next.diagnosticDialogTechnicalDetail!,
+          ),
+        );
+      }
+      if (next.aiLimitDialogVersion != previous?.aiLimitDialogVersion &&
+          next.aiLimitDialogMessage != null &&
+          mounted) {
+        unawaited(
+          _showAiLimitDialog(
+            title: next.aiLimitDialogTitle ?? AppStrings.aiLimitDialogTitle,
+            message: next.aiLimitDialogMessage!,
+            showPlansButton: next.aiLimitDialogShowPlansButton,
           ),
         );
       }
@@ -475,6 +535,17 @@ class _StartupPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return const Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KarritoBrandLogo(height: 44, alignment: Alignment.center),
+            SizedBox(height: 22),
+            CircularProgressIndicator(),
+          ],
+        ),
+      ),
+    );
   }
 }

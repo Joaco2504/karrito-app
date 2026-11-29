@@ -12,6 +12,7 @@ import 'package:karrito_app/core/constants/app_strings.dart';
 import 'package:karrito_app/core/theme/app_theme.dart';
 import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/models/procesar_lista_response.dart';
+import 'package:karrito_app/data/repositories/shopping_repository.dart';
 import 'package:karrito_app/data/services/ads_cascade_service.dart';
 import 'package:karrito_app/data/services/ai_classifier_service.dart';
 import 'package:karrito_app/data/services/auth_service.dart';
@@ -433,7 +434,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // First-run onboarding visible with cards AND both bottom CTAs.
+      // First-run onboarding visible with brand logo, cards AND both bottom CTAs.
+      expect(find.byType(KarritoBrandLogo), findsOneWidget);
       expect(find.text(AppStrings.onboardingHeadline), findsOneWidget);
       expect(find.text(AppStrings.onboardingCard1Title), findsOneWidget);
       expect(find.text(AppStrings.startShoppingButton), findsOneWidget);
@@ -477,7 +479,8 @@ void main() {
       expect(prefsAfterToggle.themeMode, 'dark');
       expect(prefsAfterToggle.onboardingCompleted, isTrue);
 
-      // Add mixed items via smart input bar.
+      // Add mixed items via smart input bar & verify discreet AI usage indicator decrements.
+      expect(find.text(AppStrings.aiUsageAvailableLabel(3, 3)), findsOneWidget);
       await tester.enterText(
         find.byType(TextField),
         '2 kg de papa, 1 l leche, 1 caja ibuprofeno',
@@ -486,6 +489,7 @@ void main() {
       await tester.pumpAndSettle();
       final aiCallsAfterInput = ai.callCount;
       expect(aiCallsAfterInput, 1);
+      expect(find.text(AppStrings.aiUsageAvailableLabel(2, 3)), findsOneWidget);
 
       expect(find.text('Supermercado (2/2)'), findsOneWidget);
       expect(find.text('Farmacia (1/1)'), findsOneWidget);
@@ -524,6 +528,8 @@ void main() {
       expect(find.text(AppStrings.editItemTitle), findsOneWidget);
 
       await tester.tap(find.text('Supermercado').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bazar y Hogar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bazar y Hogar'));
       await tester.pumpAndSettle();
@@ -1270,6 +1276,29 @@ void main() {
       expect(pasteRect.right, lessThan(freqRect.left));
       expect(freqRect.right, lessThan(addRect.left));
       expect(addRect.right, lessThanOrEqualTo(360.0));
+
+      // Exhaust daily AI uses for today and verify limit dialog navigates directly to PlansScreen.
+      final today = ShoppingRepository.formatLocalDate(DateTime.now());
+      await (db.update(
+        db.localPreferences,
+      )..where((t) => t.id.equals(1))).write(
+        LocalPreferencesCompanion(
+          dailyAiCount: const Value(3),
+          lastAiDate: Value(today),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.aiUsageAvailableLabel(0, 3)), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'desodorante de piso');
+      await tester.tap(find.text(AppStrings.addItemsButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.aiLimitDialogTitle), findsOneWidget);
+      expect(find.text(AppStrings.viewPlansButton), findsOneWidget);
+      await tester.tap(find.text(AppStrings.viewPlansButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlansScreen), findsOneWidget);
 
       KarritoToast.dismissCurrent();
       await tester.pumpAndSettle();

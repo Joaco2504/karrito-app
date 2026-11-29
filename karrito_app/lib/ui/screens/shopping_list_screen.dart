@@ -127,11 +127,18 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       return;
     }
     final controller = ref.read(shoppingControllerProvider.notifier);
+    final aiUsage = ref.read(aiUsageSnapshotProvider);
     final result = await ImportRecipeSheet.show(
       context: context,
       mediaService: ref.read(mediaCaptureServiceProvider),
       onPreviewText: controller.previewRecipeFromText,
       onPreviewImage: controller.previewRecipeFromImage,
+      aiUsage: aiUsage,
+      onOpenPlans: () {
+        if (mounted) {
+          unawaited(PlansScreen.open(context));
+        }
+      },
     );
     if (result == null || !mounted) return;
     await controller.addSelectedRecipeItems(
@@ -412,6 +419,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final isOnline = ref.watch(isOnlineProvider);
     final pendingAiCount =
         ref.watch(activeListPendingAiCountProvider).value ?? 0;
+    final aiUsage = ref.watch(aiUsageSnapshotProvider);
 
     final keepScreenOn = prefs?.keepScreenOn ?? true;
     final avatarChoice = prefs?.avatarChoice ?? KarritoAvatars.defaultChoice;
@@ -482,7 +490,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final inputBoxHeight = 86.0 * textScale;
     final slBottomHeight =
         (activeList != null ? (6.0 + 38.0 * textScale) : 0.0) +
-        (56.0 + inputBoxHeight + (86.0 * textScale)) +
+        (64.0 + inputBoxHeight + (106.0 * textScale)) +
         (sortedStores.isNotEmpty ? (6.0 + 44.0 * textScale) : 0.0);
 
     Widget wrapMaxWidth(Widget child) {
@@ -931,7 +939,125 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(height: 8),
+                                      const SizedBox(height: 6),
+                                      ValueListenableBuilder<TextEditingValue>(
+                                        valueListenable: _inputController,
+                                        builder: (context, value, _) {
+                                          final charCount = value.text
+                                              .trim()
+                                              .length;
+                                          final overChars =
+                                              charCount > aiUsage.maxChars;
+                                          final isExhausted =
+                                              aiUsage.isLimitReached;
+                                          final statusColor = isExhausted
+                                              ? colorScheme.error
+                                              : karritoColors.textSecondary;
+                                          return SizedBox(
+                                            height: 20 * textScale,
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: InkWell(
+                                                    key: const ValueKey<String>(
+                                                      'ai_usage_indicator',
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                    onTap:
+                                                        (isExhausted ||
+                                                            aiUsage.canUpgrade)
+                                                        ? () =>
+                                                              PlansScreen.open(
+                                                                context,
+                                                              )
+                                                        : null,
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons
+                                                              .auto_awesome_rounded,
+                                                          size: 13,
+                                                          color: isExhausted
+                                                              ? colorScheme
+                                                                    .error
+                                                              : karritoColors
+                                                                    .accentSoft,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Flexible(
+                                                          child: Text(
+                                                            AppStrings.aiUsageAvailableLabel(
+                                                              aiUsage
+                                                                  .remainingToday,
+                                                              aiUsage
+                                                                  .dailyLimit,
+                                                            ),
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: theme
+                                                                .textTheme
+                                                                .labelSmall
+                                                                ?.copyWith(
+                                                                  fontSize: 11,
+                                                                  fontWeight:
+                                                                      isExhausted
+                                                                      ? FontWeight
+                                                                            .w800
+                                                                      : FontWeight
+                                                                            .w600,
+                                                                  color:
+                                                                      statusColor,
+                                                                  fontFeatures:
+                                                                      const [
+                                                                        FontFeature.tabularFigures(),
+                                                                      ],
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '$charCount/${aiUsage.maxChars}',
+                                                  key: const ValueKey<String>(
+                                                    'ai_char_counter',
+                                                  ),
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        fontSize: 11,
+                                                        fontWeight: overChars
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w600,
+                                                        color: overChars
+                                                            ? colorScheme.error
+                                                            : karritoColors
+                                                                  .textSecondary,
+                                                        fontFeatures: const [
+                                                          FontFeature.tabularFigures(),
+                                                        ],
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(height: 6),
                                       SizedBox(
                                         height: 42 * textScale,
                                         child: Row(

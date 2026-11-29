@@ -5,10 +5,15 @@ import { GoogleGenAI } from "@google/genai";
 const PRIMARY_GEMINI_MODEL = "gemini-3.1-flash-lite";
 const FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite-preview";
 const GEMINI_TEMPERATURE = 0.1;
-const MAX_TEXT_LENGTH = 4_000;
+const HARD_MAX_TEXT_LENGTH = 4_000;
 const MAX_AUDIO_BASE64_LENGTH = 720_000; // ~540 KB raw (karrito-media-guard <= 500 KB M4A)
 const MAX_IMAGE_BASE64_LENGTH = 2_800_000; // ~2 MB raw max (1024 px JPEG 75%)
-const DEFAULT_FREE_DAILY_AI_LIMIT = 5;
+const DEFAULT_FREE_DAILY_AI_LIMIT = 3;
+const DEFAULT_BASIC_DAILY_AI_LIMIT = 15;
+const DEFAULT_PRO_DAILY_AI_LIMIT = 50;
+const DEFAULT_FREE_MAX_TEXT_LENGTH = 500;
+const DEFAULT_BASIC_MAX_TEXT_LENGTH = 1_500;
+const DEFAULT_PRO_MAX_TEXT_LENGTH = 3_000;
 
 const DEFAULT_ALLOWED_ORIGINS = new Set<string>([
   "https://karrito-admin.vercel.app",
@@ -51,10 +56,16 @@ const STORE_AISLES = {
     "Panadería",
     "Almacén",
     "Bebidas",
-    "Limpieza",
     "Perfumería e Higiene",
     "Congelados",
     "Mascotas",
+  ],
+  "Limpieza": [
+    "Cocina y vajilla",
+    "Pisos y superficies",
+    "Baño",
+    "Lavadero",
+    "Bolsas y descartables",
   ],
   "Ferretería / Corralón": [
     "Fijaciones",
@@ -238,28 +249,35 @@ Reglas de ortografía, abreviaturas y normalización (español argentino):
    - "alimento p/ perro" -> 1 bolsa "Alimento balanceado para perro"; "alimento p/ gato" -> 1 bolsa "Alimento balanceado para gato".
    - Si no se indica cantidad, usar quantity: 1.
 
-Desambiguación y 11 comercios oficiales con pasillos exactos:
-1. "Supermercado": "Verdulería y Frutería", "Carnicería y Pescadería", "Fiambrería y Quesos", "Lácteos y Refrigerados", "Panadería", "Almacén", "Bebidas", "Limpieza", "Perfumería e Higiene", "Congelados", "Mascotas".
+Desambiguación y 12 comercios oficiales con pasillos exactos:
+1. "Supermercado": "Verdulería y Frutería", "Carnicería y Pescadería", "Fiambrería y Quesos", "Lácteos y Refrigerados", "Panadería", "Almacén", "Bebidas", "Perfumería e Higiene", "Congelados", "Mascotas".
    - Quesos fraccionados, queso cremoso, jamón, salame -> "Fiambrería y Quesos". Leche, yogur, manteca, crema -> "Lácteos y Refrigerados".
    - Yerba, fideos, arroz, aceite, azúcar, puré de tomate, galletitas -> "Almacén".
-   - Lavandina, esponja, detergente, fósforos, rollo de cocina -> "Limpieza". Jabón de tocador, shampoo, papel higiénico, pasta dental -> "Perfumería e Higiene".
-2. "Ferretería / Corralón": "Fijaciones", "Electricidad e Iluminación", "Plomería y Gas", "Pinturería", "Herramientas", "Adhesivos y Selladores".
+   - Jabón de tocador, shampoo, acondicionador, papel higiénico, pasta dental, desodorante corporal -> "Perfumería e Higiene".
+   - IMPORTANTE: Los productos de limpieza del hogar NO van en "Supermercado"; asignalos siempre a la categoría principal "Limpieza".
+2. "Limpieza": "Cocina y vajilla", "Pisos y superficies", "Baño", "Lavadero", "Bolsas y descartables".
+   - Detergente, esponja, virulana, desengrasante, lavavajillas, rollo de cocina, fósforos, repasador -> "Cocina y vajilla".
+   - Lavandina, desodorante de piso, limpiador de pisos, lampazo, trapo de piso, escoba, secador, limpiavidrios, lustramuebles, desinfectante de ambientes/superficies -> "Pisos y superficies".
+   - Limpiador de inodoro, pastilla para inodoro, antisarro, cepillo de baño, desinfectante de baño -> "Baño".
+   - Jabón líquido para ropa, jabón en polvo, suavizante, quitamanchas, jabón blanco, broches -> "Lavadero".
+   - Bolsas de residuos, bolsas de consorcio, papel aluminio, film adherente, servilletas descartables, guantes descartables -> "Bolsas y descartables".
+3. "Ferretería / Corralón": "Fijaciones", "Electricidad e Iluminación", "Plomería y Gas", "Pinturería", "Herramientas", "Adhesivos y Selladores".
    - Tornillos, clavos, tarugos, bulones -> "Fijaciones". Cinta aisladora, enchufe, foco led, cables -> "Electricidad e Iluminación". Caños, teflón, cueritos -> "Plomería y Gas". La gotita, silicona, poxipol -> "Adhesivos y Selladores".
-3. "Farmacia": "Medicamentos", "Primeros Auxilios", "Cuidado Personal y Dermocosmética", "Bebés y Maternidad".
+4. "Farmacia": "Medicamentos", "Primeros Auxilios", "Cuidado Personal y Dermocosmética", "Bebés y Maternidad".
    - Ibuprofeno, tafirol, amoxicilina, jarabe, pastillas -> "Medicamentos". Curitas, gasas, alcohol en gel, agua oxigenada -> "Primeros Auxilios". Pañales, mamadera, óleo calcáreo -> "Bebés y Maternidad".
-4. "Librería / Papelería": "Útiles Escolares", "Oficina", "Artística".
+5. "Librería / Papelería": "Útiles Escolares", "Oficina", "Artística".
    - Cuaderno, lapicera, cartulina, lápices, goma -> "Útiles Escolares" / "Oficina" / "Artística".
-5. "Dietética / Naturista": "Frutos Secos y Semillas", "Harinas y Cereales", "Suplementos", "Sin TACC".
+6. "Dietética / Naturista": "Frutos Secos y Semillas", "Harinas y Cereales", "Suplementos", "Sin TACC".
    - Semillas de chía, nueces, almendras -> "Frutos Secos y Semillas". Harina de almendras, avena, legumbres sueltas -> "Harinas y Cereales".
-6. "Bazar y Hogar": "Cocina y Vajilla", "Herméticos y Organización", "Termos y Mate", "Decoración y Textil Hogar".
+7. "Bazar y Hogar": "Cocina y Vajilla", "Herméticos y Organización", "Termos y Mate", "Decoración y Textil Hogar".
    - Ollas, sartenes, platos, vasos -> "Cocina y Vajilla". Tuppers, frascos -> "Herméticos y Organización". Termo, mate, bombilla -> "Termos y Mate". Sábanas, toallas, cortinas -> "Decoración y Textil Hogar".
-7. "Indumentaria y Calzado": "Ropa Cotidiana", "Ropa Interior y Medias", "Calzado", "Accesorios".
-8. "Juguetería y Regalería": "Juguetes", "Juegos de Mesa", "Cotillón y Envoltorios".
-9. "Mascotas y Veterinaria": "Alimento Balanceado", "Higiene y Piedritas", "Salud y Pipetas", "Accesorios Mascotas".
+8. "Indumentaria y Calzado": "Ropa Cotidiana", "Ropa Interior y Medias", "Calzado", "Accesorios".
+9. "Juguetería y Regalería": "Juguetes", "Juegos de Mesa", "Cotillón y Envoltorios".
+10. "Mascotas y Veterinaria": "Alimento Balanceado", "Higiene y Piedritas", "Salud y Pipetas", "Accesorios Mascotas".
    - Alimento balanceado para perro o gato -> "Alimento Balanceado". Piedritas sanitarias -> "Higiene y Piedritas". Pipeta, antiparasitario -> "Salud y Pipetas". Collar, correa, comedero -> "Accesorios Mascotas".
-10. "Electrónica y Celulares": "Cargadores y Cables", "Pilas y Baterías", "Audio y Accesorios", "Informática Básica".
+11. "Electrónica y Celulares": "Cargadores y Cables", "Pilas y Baterías", "Audio y Accesorios", "Informática Básica".
    - Pilas AA/AAA -> "Pilas y Baterías". Cargador, cable USB-C -> "Cargadores y Cables". Auriculares, funda, vidrio templado -> "Audio y Accesorios".
-11. "Otros / Varios": "Varios", "Automotor", "Vivero", o categoría corta de máximo 3 palabras si no entra en los 10 rubros anteriores.`;
+12. "Otros / Varios": "Varios", "Automotor", "Vivero", o categoría corta de máximo 3 palabras si no entra en los 11 rubros anteriores.`;
 
 const RECIPE_SYSTEM_ADDENDUM = `
 
@@ -747,10 +765,15 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  if (text.length > MAX_TEXT_LENGTH) {
+  if (text.length > HARD_MAX_TEXT_LENGTH) {
     return jsonResponse(
       req,
-      { error: `El texto supera el máximo de ${MAX_TEXT_LENGTH} caracteres. Dividilo en listas más cortas e intentá de nuevo.` },
+      {
+        error:
+          `El texto supera el máximo de ${HARD_MAX_TEXT_LENGTH} caracteres. Dividilo en listas más cortas e intentá de nuevo.`,
+        code: "TEXT_TOO_LONG",
+        max_chars: HARD_MAX_TEXT_LENGTH,
+      },
       400,
     );
   }
@@ -794,31 +817,97 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  const { data: configRow, error: configError } = await userClient
+  const { data: configRows, error: configError } = await userClient
     .from("app_config")
-    .select("value")
-    .eq("key", "free_daily_ai_limit")
-    .maybeSingle<{ value: string }>();
+    .select("key, value")
+    .in("key", [
+      "free_daily_ai_limit",
+      "basic_daily_ai_limit",
+      "pro_daily_ai_limit",
+      "free_max_ai_chars",
+      "basic_max_ai_chars",
+      "pro_max_ai_chars",
+    ]);
 
   if (configError) {
     console.error("Error reading karrito.app_config:", configError);
   }
 
-  const freeDailyLimit = parsePositiveInt(
-    configRow?.value,
-    DEFAULT_FREE_DAILY_AI_LIMIT,
+  const configMap = new Map<string, string>(
+    (configRows ?? []).map((row: { key: string; value: string }) => [
+      row.key,
+      row.value,
+    ]),
   );
-  const todayArg = getArgentinaDateISO();
-  const usedToday = profile.last_ai_date === todayArg ? profile.daily_ai_count : 0;
 
-  if (profile.plan_tier === "free" && usedToday >= freeDailyLimit) {
+  const planDailyLimit = profile.plan_tier === "pro_3usd"
+    ? parsePositiveInt(
+      configMap.get("pro_daily_ai_limit"),
+      DEFAULT_PRO_DAILY_AI_LIMIT,
+    )
+    : profile.plan_tier === "basic_2usd"
+    ? parsePositiveInt(
+      configMap.get("basic_daily_ai_limit"),
+      DEFAULT_BASIC_DAILY_AI_LIMIT,
+    )
+    : parsePositiveInt(
+      configMap.get("free_daily_ai_limit"),
+      DEFAULT_FREE_DAILY_AI_LIMIT,
+    );
+
+  const planMaxChars = profile.plan_tier === "pro_3usd"
+    ? parsePositiveInt(
+      configMap.get("pro_max_ai_chars"),
+      DEFAULT_PRO_MAX_TEXT_LENGTH,
+    )
+    : profile.plan_tier === "basic_2usd"
+    ? parsePositiveInt(
+      configMap.get("basic_max_ai_chars"),
+      DEFAULT_BASIC_MAX_TEXT_LENGTH,
+    )
+    : parsePositiveInt(
+      configMap.get("free_max_ai_chars"),
+      DEFAULT_FREE_MAX_TEXT_LENGTH,
+    );
+
+  if (text.length > planMaxChars) {
+    const planLabel = profile.plan_tier === "pro_3usd"
+      ? "Plan Pro"
+      : profile.plan_tier === "basic_2usd"
+      ? "Plan Básico"
+      : "Plan Gratis";
     return jsonResponse(
       req,
       {
         error:
-          `Ya usaste tus ${freeDailyLimit} cargas gratuitas con IA de hoy. Podés agregar productos a mano, volver mañana o elegir un plan pago.`,
+          `Tu texto tiene ${text.length} caracteres y supera el tope de ${planMaxChars} caracteres del ${planLabel}. Acortalo en partes o pasate a un plan superior.`,
+        code: "TEXT_TOO_LONG",
+        max_chars: planMaxChars,
+        length: text.length,
+      },
+      400,
+    );
+  }
+
+  const todayArg = getArgentinaDateISO();
+  const usedToday = profile.last_ai_date === todayArg ? profile.daily_ai_count : 0;
+
+  if (usedToday >= planDailyLimit) {
+    const planLabel = profile.plan_tier === "pro_3usd"
+      ? "Plan Pro"
+      : profile.plan_tier === "basic_2usd"
+      ? "Plan Básico"
+      : "Plan Gratis";
+    const upgradeHint = profile.plan_tier === "pro_3usd"
+      ? "Los productos frecuentes o cargados a mano siguen sin límite y mañana se renueva tu cupo."
+      : "Podés sumar productos frecuentes sin límite, volver mañana o pasarte a un plan superior.";
+    return jsonResponse(
+      req,
+      {
+        error:
+          `Llegaste al tope de ${planDailyLimit} usos de IA por día de tu ${planLabel}. ${upgradeHint}`,
         code: "DAILY_LIMIT_REACHED",
-        limit: freeDailyLimit,
+        limit: planDailyLimit,
         used: usedToday,
       },
       429,
@@ -884,11 +973,8 @@ Deno.serve(async (req: Request) => {
     quota: {
       plan_tier: profile.plan_tier,
       daily_ai_count: nextCount,
-      daily_ai_limit: profile.plan_tier === "free" ? freeDailyLimit : null,
-      remaining:
-        profile.plan_tier === "free"
-          ? Math.max(0, freeDailyLimit - nextCount)
-          : null,
+      daily_ai_limit: planDailyLimit,
+      remaining: Math.max(0, planDailyLimit - nextCount),
     },
   });
 });

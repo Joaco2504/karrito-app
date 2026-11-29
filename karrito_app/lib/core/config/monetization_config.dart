@@ -1,5 +1,26 @@
-/// Configuración centralizada de monetización (Google AdMob + RevenueCat) y
-/// límites de compresión multimedia para Karrito Android.
+import 'package:flutter/foundation.dart';
+
+/// Topes diarios de uso de IA y longitud máxima por envío para un plan.
+@immutable
+class AiPlanLimits {
+  const AiPlanLimits({required this.dailyUses, required this.maxChars});
+
+  final int dailyUses;
+  final int maxChars;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiPlanLimits &&
+          other.dailyUses == dailyUses &&
+          other.maxChars == maxChars;
+
+  @override
+  int get hashCode => Object.hash(dailyUses, maxChars);
+}
+
+/// Configuración centralizada de monetización (Google AdMob + RevenueCat),
+/// topes de uso de IA por plan y límites de compresión multimedia para Karrito Android.
 abstract final class MonetizationConfig {
   // ---------------------------------------------------------------------------
   // Google AdMob (IDs de producción de Karrito Android)
@@ -51,6 +72,76 @@ abstract final class MonetizationConfig {
   /// IDs de productos en Google Play / RevenueCat.
   static const String productBasicId = 'karrito_basic_2usd';
   static const String productProId = 'karrito_pro_3usd';
+
+  // ---------------------------------------------------------------------------
+  // Topes diarios de uso de IA y caracteres por envío según plan
+  // ---------------------------------------------------------------------------
+
+  /// Plan gratuito: 3 usos de IA por día y hasta 500 caracteres por envío.
+  static const int freeDailyAiUses = 3;
+  static const int freeMaxAiChars = 500;
+
+  /// Plan básico (`basic_access`): 15 usos de IA por día y hasta 1.500 caracteres por envío.
+  static const int basicDailyAiUses = 15;
+  static const int basicMaxAiChars = 1500;
+
+  /// Plan Pro (`pro_access`): 50 usos de IA por día y hasta 3.000 caracteres por envío.
+  static const int proDailyAiUses = 50;
+  static const int proMaxAiChars = 3000;
+
+  /// Resuelve los límites de IA para un `planTier` (`free`, `basic_2usd`, `pro_3usd`)
+  /// o identificador de entitlement (`basic_access`, `pro_access`).
+  static AiPlanLimits aiLimitsForPlan(
+    String planTier, {
+    int? freeDailyOverride,
+    int? basicDailyOverride,
+    int? proDailyOverride,
+    int? freeMaxCharsOverride,
+    int? basicMaxCharsOverride,
+    int? proMaxCharsOverride,
+  }) {
+    final normalized = planTier.trim().toLowerCase();
+    if (normalized == 'pro_3usd' || normalized == entitlementPro) {
+      return AiPlanLimits(
+        dailyUses: (proDailyOverride != null && proDailyOverride > 0)
+            ? proDailyOverride
+            : proDailyAiUses,
+        maxChars: (proMaxCharsOverride != null && proMaxCharsOverride > 0)
+            ? proMaxCharsOverride
+            : proMaxAiChars,
+      );
+    }
+    if (normalized == 'basic_2usd' || normalized == entitlementBasic) {
+      return AiPlanLimits(
+        dailyUses: (basicDailyOverride != null && basicDailyOverride > 0)
+            ? basicDailyOverride
+            : basicDailyAiUses,
+        maxChars: (basicMaxCharsOverride != null && basicMaxCharsOverride > 0)
+            ? basicMaxCharsOverride
+            : basicMaxAiChars,
+      );
+    }
+    return AiPlanLimits(
+      dailyUses: (freeDailyOverride != null && freeDailyOverride > 0)
+          ? freeDailyOverride
+          : freeDailyAiUses,
+      maxChars: (freeMaxCharsOverride != null && freeMaxCharsOverride > 0)
+          ? freeMaxCharsOverride
+          : freeMaxAiChars,
+    );
+  }
+
+  /// Nombre visible en español argentino para un plan o entitlement.
+  static String planDisplayName(String planTier) {
+    final normalized = planTier.trim().toLowerCase();
+    if (normalized == 'pro_3usd' || normalized == entitlementPro) {
+      return 'Plan Pro';
+    }
+    if (normalized == 'basic_2usd' || normalized == entitlementBasic) {
+      return 'Plan Básico';
+    }
+    return 'Plan Gratis';
+  }
 
   // ---------------------------------------------------------------------------
   // Límites de compresión multimedia (`karrito-media-guard`)

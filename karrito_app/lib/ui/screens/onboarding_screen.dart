@@ -98,37 +98,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 14, 16, 4),
                     child: Row(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: karritoColors.accent,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: karritoColors.accent.withValues(
-                                  alpha: isDark ? 0.45 : 0.25,
-                                ),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            Icons.shopping_cart_rounded,
-                            size: 21,
-                            color: karritoColors.onAccent,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          AppStrings.appName,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
+                        const KarritoBrandLogo(height: 36),
                         const Spacer(),
                         if (!isLastPage)
                           TextButton(
