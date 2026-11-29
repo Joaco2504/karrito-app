@@ -132,25 +132,25 @@ export function AdminShell({
           }}
           className="flex flex-col gap-6"
         >
-          <div className="overflow-x-auto pb-1">
-            <TabsList className="karrito-card-elevation h-auto w-full justify-start gap-1.5 rounded-full border border-border bg-card p-1.5 sm:w-fit">
+          <div className="w-full overflow-x-auto py-1">
+            <TabsList className="karrito-card-elevation inline-flex min-h-[52px] w-max min-w-full items-center justify-start gap-1.5 rounded-full border border-border bg-card p-1.5 sm:min-w-0 sm:w-fit">
               <TabsTrigger
                 value="resumen"
-                className="min-h-[40px] rounded-full px-4 font-bold data-active:bg-brand-accent data-active:text-brand-accent-foreground"
+                className="group/tab inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent px-4 py-0 text-sm font-bold leading-none data-active:border-transparent data-active:bg-brand-accent data-active:text-brand-accent-foreground data-active:shadow-xs dark:data-active:border-transparent dark:data-active:bg-brand-accent dark:data-active:text-brand-accent-foreground"
               >
-                <BarChart3Icon data-icon="inline-start" />
+                <BarChart3Icon aria-hidden="true" />
                 Métricas
               </TabsTrigger>
 
               <TabsTrigger
                 value="publicidad"
-                className="min-h-[40px] rounded-full px-4 font-bold data-active:bg-brand-accent data-active:text-brand-accent-foreground"
+                className="group/tab inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent px-4 py-0 text-sm font-bold leading-none data-active:border-transparent data-active:bg-brand-accent data-active:text-brand-accent-foreground data-active:shadow-xs dark:data-active:border-transparent dark:data-active:bg-brand-accent dark:data-active:text-brand-accent-foreground"
               >
-                <MegaphoneIcon data-icon="inline-start" />
+                <MegaphoneIcon aria-hidden="true" />
                 Publicidad local
                 <Badge
                   variant="secondary"
-                  className="ml-1 tabular-nums"
+                  className="ml-0.5 tabular-nums group-data-active/tab:bg-white/20 group-data-active/tab:text-brand-accent-foreground"
                 >
                   {formatNumberAR(data.totalAdsCount)}
                 </Badge>
@@ -158,13 +158,13 @@ export function AdminShell({
 
               <TabsTrigger
                 value="usuarios"
-                className="min-h-[40px] rounded-full px-4 font-bold data-active:bg-brand-accent data-active:text-brand-accent-foreground"
+                className="group/tab inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent px-4 py-0 text-sm font-bold leading-none data-active:border-transparent data-active:bg-brand-accent data-active:text-brand-accent-foreground data-active:shadow-xs dark:data-active:border-transparent dark:data-active:bg-brand-accent dark:data-active:text-brand-accent-foreground"
               >
-                <UsersIcon data-icon="inline-start" />
+                <UsersIcon aria-hidden="true" />
                 Usuarios
                 <Badge
                   variant="secondary"
-                  className="ml-1 tabular-nums"
+                  className="ml-0.5 tabular-nums group-data-active/tab:bg-white/20 group-data-active/tab:text-brand-accent-foreground"
                 >
                   {formatNumberAR(data.totalUsersCount)}
                 </Badge>
@@ -172,9 +172,9 @@ export function AdminShell({
 
               <TabsTrigger
                 value="configuracion"
-                className="min-h-[40px] rounded-full px-4 font-bold data-active:bg-brand-accent data-active:text-brand-accent-foreground"
+                className="group/tab inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent px-4 py-0 text-sm font-bold leading-none data-active:border-transparent data-active:bg-brand-accent data-active:text-brand-accent-foreground data-active:shadow-xs dark:data-active:border-transparent dark:data-active:bg-brand-accent dark:data-active:text-brand-accent-foreground"
               >
-                <SlidersHorizontalIcon data-icon="inline-start" />
+                <SlidersHorizontalIcon aria-hidden="true" />
                 Configuración
               </TabsTrigger>
             </TabsList>
@@ -203,6 +203,8 @@ export function AdminShell({
             <UsersSection
               users={data.users}
               totalCount={data.totalUsersCount}
+              googleUsersCount={data.metrics.googleUsers}
+              anonymousUsersCount={data.metrics.guestUsers}
               todayArgentinaISO={data.metrics.todayArgentinaISO}
               currentAdminUserId={adminUserId}
               onDataChanged={handleRefresh}

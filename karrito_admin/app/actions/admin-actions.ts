@@ -14,6 +14,7 @@ import { isSafeHttpsUrl, isSafeStorageImageUrl } from "@/lib/security/url";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type {
+  AccountTypeFilter,
   ActionResult,
   AdTier,
   AppConfigRow,
@@ -473,11 +474,162 @@ export interface PaginatedUsersResponse {
   pageSize: number;
 }
 
+export async function deleteAnonymousUserAction(
+  userId: string,
+): Promise<ActionResult<{ id: string }>> {
+  const session = await requireAdminSession();
+  if (!session.authorized) {
+    return {
+      ok: false,
+      message:
+        "Tu sesión de administración venció o no tiene permisos. Volvé a entrar con Google.",
+    };
+  }
+
+  if (!UUID_REGEX.test(userId)) {
+    return { ok: false, message: "Identificador de usuario inválido." };
+  }
+
+  if (userId === session.userId) {
+    return {
+      ok: false,
+      message: "No podés eliminar tu propia cuenta administradora.",
+    };
+  }
+
+  // Invoca la RPC protegida usando la sesión autenticada del administrador:
+  // PostgreSQL valida karrito.admin_users y que el objetivo sea anónimo.
+  const serverClient = await createServerSupabaseClient();
+  const { error } = await serverClient.rpc("admin_delete_anonymous_user", {
+    p_target_user_id: userId,
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      message:
+        error.message ||
+        "No pudimos eliminar esa cuenta anónima. Verificá que no esté vinculada con Google.",
+    };
+  }
+
+  revalidatePath("/");
+  return {
+    ok: true,
+    message:
+      "Cuenta anónima eliminada por completo (perfil, datos huérfanos y registro de Auth).",
+    data: { id: userId },
+  };
+}
+
+export async function countInactiveAnonymousUsersAction(params: {
+  inactiveDays: number;
+  includeEmptyOrphans: boolean;
+}): Promise<ActionResult<{ count: number }>> {
+  const session = await requireAdminSession();
+  if (!session.authorized) {
+    return {
+      ok: false,
+      message:
+        "Tu sesión de administración venció o no tiene permisos. Volvé a entrar con Google.",
+    };
+  }
+
+  const safeDays =
+    Number.isInteger(params.inactiveDays) &&
+    params.inactiveDays >= 0 &&
+    params.inactiveDays <= 3650
+      ? params.inactiveDays
+      : 7;
+
+  const serverClient = await createServerSupabaseClient();
+  const { data, error } = await serverClient.rpc(
+    "admin_count_inactive_anonymous_users",
+    {
+      p_inactive_days: safeDays,
+      p_include_empty_orphans: Boolean(params.includeEmptyOrphans),
+    },
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: `No pudimos calcular cuántas cuentas anónimas inactivas hay: ${error.message}.`,
+    };
+  }
+
+  const count = typeof data === "number" ? data : Number(data ?? 0);
+  return {
+    ok: true,
+    message: "Conteo actualizado.",
+    data: { count: Number.isFinite(count) ? count : 0 },
+  };
+}
+
+export async function purgeInactiveAnonymousUsersAction(params: {
+  inactiveDays: number;
+  includeEmptyOrphans: boolean;
+}): Promise<ActionResult<{ deletedCount: number; deletedIds: string[] }>> {
+  const session = await requireAdminSession();
+  if (!session.authorized) {
+    return {
+      ok: false,
+      message:
+        "Tu sesión de administración venció o no tiene permisos. Volvé a entrar con Google.",
+    };
+  }
+
+  const safeDays =
+    Number.isInteger(params.inactiveDays) &&
+    params.inactiveDays >= 0 &&
+    params.inactiveDays <= 3650
+      ? params.inactiveDays
+      : 7;
+
+  const serverClient = await createServerSupabaseClient();
+  const { data, error } = await serverClient.rpc(
+    "admin_purge_inactive_anonymous_users",
+    {
+      p_inactive_days: safeDays,
+      p_include_empty_orphans: Boolean(params.includeEmptyOrphans),
+    },
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: `No pudimos depurar las cuentas anónimas inactivas: ${error.message}.`,
+    };
+  }
+
+  const payload = (data ?? {}) as {
+    deleted_count?: number;
+    deleted_ids?: string[];
+  };
+  const deletedCount = Number(payload.deleted_count ?? 0);
+  const deletedIds = Array.isArray(payload.deleted_ids)
+    ? payload.deleted_ids.filter((id): id is string => typeof id === "string")
+    : [];
+
+  revalidatePath("/");
+  return {
+    ok: true,
+    message:
+      deletedCount === 0
+        ? "No había cuentas anónimas inactivas para depurar con ese criterio."
+        : deletedCount === 1
+          ? "Depuramos 1 cuenta anónima inactiva de perfil y Auth."
+          : `Depuramos ${deletedCount} cuentas anónimas inactivas de perfil y Auth.`,
+    data: { deletedCount, deletedIds },
+  };
+}
+
 export async function fetchUsersPageAction(params: {
   page: number;
   search?: string;
   plan?: string;
   city?: string;
+  accountType?: AccountTypeFilter;
 }): Promise<ActionResult<PaginatedUsersResponse>> {
   const session = await requireAdminSession();
   if (!session.authorized) {
@@ -507,6 +659,13 @@ export async function fetchUsersPageAction(params: {
   const city = params.city?.trim() ?? "__all__";
   if (city !== "__all__" && city.length <= 80) {
     query = query.eq("city", city);
+  }
+
+  const accountType = params.accountType ?? "__all__";
+  if (accountType === "google") {
+    query = query.not("email", "is", null).neq("email", "");
+  } else if (accountType === "anonymous") {
+    query = query.or("email.is.null,email.eq.");
   }
 
   const search = (params.search ?? "").trim().slice(0, 120);

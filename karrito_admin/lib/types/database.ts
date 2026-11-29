@@ -1,5 +1,6 @@
 export type PlanTier = "free" | "basic_2usd" | "pro_3usd";
 export type AdTier = "banner_3usd" | "featured_5usd";
+export type AccountTypeFilter = "__all__" | "google" | "anonymous";
 
 export interface UserProfileRow {
   id: string;
