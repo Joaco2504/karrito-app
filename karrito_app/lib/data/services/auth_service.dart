@@ -217,7 +217,11 @@ class AuthService {
             'Missing SupabaseConfig.googleWebClientId (client_type: 3).',
       );
     }
+    // On Android, google_sign_in v7 requires `clientId: null` and ONLY the
+    // Web OAuth Client ID (`client_type: 3`) in `serverClientId`; passing an
+    // Android OAuth client ID triggers `[16] Account reauth failed.`.
     _googleInitFuture ??= GoogleSignIn.instance.initialize(
+      clientId: null,
       serverClientId: serverClientId,
     );
     try {
@@ -227,6 +231,32 @@ class AuthService {
       _googleInitFuture = null;
       rethrow;
     }
+  }
+
+  static const MethodChannel _diagnosticsChannel = MethodChannel(
+    'com.karrito.app/diagnostics',
+  );
+
+  /// Reads the runtime APK signing certificate SHA-1 on Android so diagnostic
+  /// dialogs can immediately confirm whether Google Play App Signing matches
+  /// Firebase/Google Cloud OAuth registrations. Returns `null` on unsupported
+  /// platforms or tests.
+  static Future<String?> readRuntimeSigningSha1() async {
+    try {
+      final sha1 = await _diagnosticsChannel
+          .invokeMethod<String>('getAppSigningSha1')
+          .timeout(const Duration(seconds: 2));
+      final trimmed = sha1?.trim();
+      return (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String> _appendRuntimeSigningInfo(String baseDetail) async {
+    final sha1 = await readRuntimeSigningSha1();
+    if (sha1 == null) return baseDetail;
+    return '$baseDetail\napp_sha1=$sha1';
   }
 
   /// Launches Google account picker, extracts the ID token for Supabase, and
@@ -244,6 +274,14 @@ class AuthService {
 
     try {
       await _ensureGoogleInitialized();
+
+      // Clear any stale Android Credential Manager session state before
+      // triggering the explicit interactive account picker (`authenticate()`).
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (e) {
+        debugPrint('Karrito pre-auth Google signOut skipped: $e');
+      }
 
       final googleUser = await GoogleSignIn.instance.authenticate();
       final idToken = googleUser.authentication.idToken;
@@ -333,14 +371,14 @@ class AuthService {
       if (isUserCanceledGoogleSignIn(e)) {
         return null;
       }
-      final tech = formatTechnicalError(e);
+      final tech = await _appendRuntimeSigningInfo(formatTechnicalError(e));
       debugPrint('Karrito $tech');
       throw AuthActionException(
         AppStrings.googleTokenError,
         technicalDetails: tech,
       );
     } on PlatformException catch (e) {
-      final tech = formatTechnicalError(e);
+      final tech = await _appendRuntimeSigningInfo(formatTechnicalError(e));
       debugPrint('Karrito Google sign-in $tech');
       throw AuthActionException(
         AppStrings.googleTokenError,

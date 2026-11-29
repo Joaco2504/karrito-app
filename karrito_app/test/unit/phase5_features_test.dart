@@ -462,6 +462,56 @@ void main() {
         expect(resolvedPro.priceLabel, 'ARS 4.350,00');
         expect(resolvedPro.storePackage, same(proPkg));
 
+        // Also verify unified `Defaul` offering matching live RevenueCat config
+        // (`$rc_monthly -> karrito_basic_2usd:basic-monthly` + `pro_monthly -> karrito_pro_3usd:pro-monthly`).
+        final unifiedDefaulOffering =
+            Offering('Defaul', 'Default', const <String, Object>{}, <Package>[
+              Package(
+                r'$rc_monthly',
+                PackageType.monthly,
+                const StoreProduct(
+                  'karrito_basic_2usd:basic-monthly',
+                  'Sin anuncios',
+                  'Plan Básico',
+                  2900.0,
+                  'ARS 2.900,00',
+                  'ARS',
+                ),
+                const PresentedOfferingContext('Defaul', null, null),
+              ),
+              Package(
+                'pro_monthly',
+                PackageType.custom,
+                const StoreProduct(
+                  'karrito_pro_3usd:pro-monthly',
+                  'Pro completo',
+                  'Plan Pro',
+                  4350.0,
+                  'ARS 4.350,00',
+                  'ARS',
+                ),
+                const PresentedOfferingContext('Defaul', null, null),
+              ),
+            ]);
+        final unifiedDefaulOffers =
+            RevenueCatSubscriptionService.resolveMonthlyOffersFromOfferings(
+              Offerings(<String, Offering>{
+                'Defaul': unifiedDefaulOffering,
+              }, current: unifiedDefaulOffering),
+            );
+        expect(
+          unifiedDefaulOffers
+              .firstWhere((o) => o.planTier == KarritoPlanTier.basic)
+              .priceLabel,
+          'ARS 2.900,00',
+        );
+        expect(
+          unifiedDefaulOffers
+              .firstWhere((o) => o.planTier == KarritoPlanTier.pro)
+              .priceLabel,
+          'ARS 4.350,00',
+        );
+
         // Also verify unified single `default` offering using hyphenated base plan IDs.
         final unifiedBasic = Package(
           'basic-monthly',
