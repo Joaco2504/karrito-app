@@ -67,43 +67,30 @@ void main() {
           );
         }
 
-        // Verify custom brand logos and all delivered store/aisle icons exist.
-        // The 6 newly introduced Panadería PNGs are tracked separately until uploaded.
-        const pendingPanaderiaAssets = <String>{
-          'assets/icons/stores/panaderia.png',
-          'assets/icons/aisles/panificados.png',
-          'assets/icons/aisles/facturas_y_medialunas.png',
-          'assets/icons/aisles/pasteleria_y_tortas.png',
-          'assets/icons/aisles/prepizzas_y_tapas.png',
-          'assets/icons/aisles/pan_rallado_y_grisines.png',
-        };
+        // Verify custom brand logos and 100% of all 13 store icons + all active aisle icons exist.
         expect(File('assets/brand/logo_light.png').existsSync(), isTrue);
         expect(File('assets/brand/logo_dark.png').existsSync(), isTrue);
         expect(File('assets/icons/aisles/panaderia.png').existsSync(), isTrue);
         for (final store in StoreHierarchy.storeOrder) {
           final slug = KarritoAssetIcon.slugify(store);
           final path = 'assets/icons/stores/$slug.png';
-          if (!pendingPanaderiaAssets.contains(path)) {
-            expect(
-              File(path).existsSync(),
-              isTrue,
-              reason: 'Expected store PNG asset at $path for "$store"',
-            );
-          }
+          expect(
+            File(path).existsSync(),
+            isTrue,
+            reason: 'Expected store PNG asset at $path for "$store"',
+          );
           for (final aisle
               in StoreHierarchy.storeAisles[store] ?? const <String>[]) {
             final aislePath = KarritoAssetIcon.assetPathFor(
               KarritoAssetIconKind.aisle,
               aisle,
             );
-            if (!pendingPanaderiaAssets.contains(aislePath)) {
-              expect(
-                File(aislePath).existsSync(),
-                isTrue,
-                reason:
-                    'Expected aisle PNG asset at $aislePath for "$store -> $aisle"',
-              );
-            }
+            expect(
+              File(aislePath).existsSync(),
+              isTrue,
+              reason:
+                  'Expected aisle PNG asset at $aislePath for "$store -> $aisle"',
+            );
           }
         }
       },

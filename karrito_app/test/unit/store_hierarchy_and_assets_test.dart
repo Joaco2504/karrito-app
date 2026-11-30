@@ -338,7 +338,7 @@ void main() {
     );
 
     test(
-      '100% of delivered store/aisle PNG assets and legacy Panadería aisle PNG exist and are valid on disk',
+      '100% of all 13 stores, all active aisles, legacy Panadería aisle, and all 8 light/dark onboarding PNG assets exist and are valid on disk',
       () {
         const pngSignature = <int>[
           0x89,
@@ -350,16 +350,6 @@ void main() {
           0x1A,
           0x0A,
         ];
-        // Pending upload for the newly separated Panadería store (6 PNGs).
-        // Once uploaded, these paths will automatically be verified too.
-        const pendingPanaderiaAssets = <String>{
-          'assets/icons/stores/panaderia.png',
-          'assets/icons/aisles/panificados.png',
-          'assets/icons/aisles/facturas_y_medialunas.png',
-          'assets/icons/aisles/pasteleria_y_tortas.png',
-          'assets/icons/aisles/prepizzas_y_tapas.png',
-          'assets/icons/aisles/pan_rallado_y_grisines.png',
-        };
 
         void expectValidPng(String path, String label) {
           final file = File(path);
@@ -392,10 +382,7 @@ void main() {
             KarritoAssetIconKind.store,
             store,
           );
-          if (!pendingPanaderiaAssets.contains(storePath) ||
-              File(storePath).existsSync()) {
-            expectValidPng(storePath, 'store:$store');
-          }
+          expectValidPng(storePath, 'store:$store');
 
           final aisles = StoreHierarchy.storeAisles[store] ?? const <String>[];
           expect(aisles, isNotEmpty, reason: 'Store "$store" has no aisles');
@@ -404,17 +391,25 @@ void main() {
               KarritoAssetIconKind.aisle,
               aisle,
             );
-            if (!pendingPanaderiaAssets.contains(aislePath) ||
-                File(aislePath).existsSync()) {
-              expectValidPng(aislePath, 'aisle:$store -> $aisle');
-            }
+            expectValidPng(aislePath, 'aisle:$store -> $aisle');
           }
+        }
+
+        for (var step = 1; step <= 4; step++) {
+          expectValidPng(
+            'assets/onboarding/step_${step}_light.png',
+            'onboarding light step $step',
+          );
+          expectValidPng(
+            'assets/onboarding/step_${step}_dark.png',
+            'onboarding dark step $step',
+          );
         }
       },
     );
 
     testWidgets(
-      'renders real PNG Image widgets (no Material fallback Icon) for Limpieza, Ferretería, Farmacia, and all stores/aisles when manifest is loaded',
+      'renders real PNG Image widgets (no Material fallback Icon) for Limpieza, Panadería, Ferretería, Farmacia, and all stores/aisles when manifest is loaded',
       (WidgetTester tester) async {
         final allPaths = <String>{
           for (final store in StoreHierarchy.storeOrder) ...[
@@ -433,6 +428,9 @@ void main() {
               body: Row(
                 children: [
                   KarritoAssetIcon.store('Limpieza'),
+                  KarritoAssetIcon.store('Panadería'),
+                  KarritoAssetIcon.aisle('Panificados'),
+                  KarritoAssetIcon.aisle('Facturas y medialunas'),
                   KarritoAssetIcon.aisle('Baño'),
                   KarritoAssetIcon.aisle('Fijaciones'),
                   KarritoAssetIcon.aisle('Medicamentos'),
@@ -445,7 +443,7 @@ void main() {
         await tester.pump();
 
         expect(tester.takeException(), isNull);
-        expect(find.byType(Image), findsNWidgets(5));
+        expect(find.byType(Image), findsNWidgets(8));
         expect(find.byType(Icon), findsNothing);
       },
     );

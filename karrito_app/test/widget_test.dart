@@ -775,8 +775,15 @@ void main() {
           isTrue,
         );
       }
-      for (var step = 1; step <= 3; step++) {
-        expect(File('assets/onboarding/step_$step.png').existsSync(), isTrue);
+      for (var step = 1; step <= 4; step++) {
+        expect(
+          File('assets/onboarding/step_${step}_light.png').existsSync(),
+          isTrue,
+        );
+        expect(
+          File('assets/onboarding/step_${step}_dark.png').existsSync(),
+          isTrue,
+        );
       }
       expect(File('assets/onboarding/README.txt').existsSync(), isTrue);
 
@@ -1007,10 +1014,17 @@ void main() {
   testWidgets(
     'Phase 5.3 polish: nano-banana onboarding CTAs, SliverAppBar hide-on-scroll, Pro Recetas preview checklist & 9 extended FAQs',
     (WidgetTester tester) async {
-      // 1. Verify all 3 nano-banana onboarding illustrations exist on disk.
-      expect(File('assets/onboarding/step_1.png').existsSync(), isTrue);
-      expect(File('assets/onboarding/step_2.png').existsSync(), isTrue);
-      expect(File('assets/onboarding/step_3.png').existsSync(), isTrue);
+      // 1. Verify all 8 light/dark onboarding illustrations exist on disk.
+      for (var step = 1; step <= 4; step++) {
+        expect(
+          File('assets/onboarding/step_${step}_light.png').existsSync(),
+          isTrue,
+        );
+        expect(
+          File('assets/onboarding/step_${step}_dark.png').existsSync(),
+          isTrue,
+        );
+      }
       expect(AppStrings.faqEntries, hasLength(9));
 
       final db = AppDatabase(NativeDatabase.memory());
