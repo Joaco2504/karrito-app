@@ -96,7 +96,7 @@ class _FrequentItemsSheetState extends ConsumerState<FrequentItemsSheet> {
           aisle.contains(normalizedQuery);
     }).toList();
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = karritoBottomSafeInset(context);
     final maxHeight = MediaQuery.sizeOf(context).height * 0.84;
 
     return ConstrainedBox(

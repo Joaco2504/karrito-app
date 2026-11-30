@@ -106,6 +106,7 @@ class LocalPreferences extends Table {
   TextColumn get avatarChoice =>
       text().withDefault(const Constant('avatar_1'))();
   TextColumn get googlePhotoUrl => text().nullable()();
+  TextColumn get localDisplayName => text().nullable()();
   TextColumn get planTier => text().withDefault(const Constant('free'))();
   IntColumn get freeMaxLists => integer().withDefault(const Constant(3))();
   IntColumn get basicMaxLists => integer().withDefault(const Constant(10))();
@@ -204,7 +205,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration {
@@ -358,6 +359,16 @@ class AppDatabase extends _$AppDatabase {
             );
             // Seed the new "Limpieza" top-level store and its 5 aisles
             // idempotently without disturbing legacy "Supermercado -> Limpieza" rows.
+            await _seedAisleOrderOnly();
+          }
+          if (from < 9) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.localDisplayName,
+            );
+            // Seed the new "Panadería" top-level store and its 5 aisles
+            // idempotently without disturbing legacy "Supermercado -> Panadería" rows.
             await _seedAisleOrderOnly();
           }
         } catch (e, st) {

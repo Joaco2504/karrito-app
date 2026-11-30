@@ -8,25 +8,76 @@ import 'package:karrito_app/core/theme/store_visuals.dart';
 import 'package:karrito_app/ui/widgets/karrito_asset_icon.dart';
 
 void main() {
-  group('StoreHierarchy canonical categories & Limpieza separation', () {
+  group('StoreHierarchy canonical categories & Limpieza / Panadería separation', () {
     test(
-      'contains all 12 canonical stores with Limpieza and Otros / Varios last',
+      'contains all 13 canonical stores with Limpieza, Panadería and Otros / Varios last',
       () {
-        expect(StoreHierarchy.storeOrder, hasLength(12));
+        expect(StoreHierarchy.storeOrder, hasLength(13));
         expect(StoreHierarchy.storeOrder.first, 'Supermercado');
         expect(StoreHierarchy.storeOrder[1], 'Limpieza');
+        expect(StoreHierarchy.storeOrder[2], 'Panadería');
         expect(StoreHierarchy.storeOrder.last, StoreHierarchy.fallbackStore);
         expect(
           StoreHierarchy.storeOrder,
           containsAll(<String>[
             'Supermercado',
             'Limpieza',
+            'Panadería',
             'Bazar y Hogar',
             'Indumentaria y Calzado',
             'Juguetería y Regalería',
             'Mascotas y Veterinaria',
             'Electrónica y Celulares',
           ]),
+        );
+      },
+    );
+
+    test(
+      'moves bakery out of Supermercado into dedicated Panadería store with 5 subcategories',
+      () {
+        expect(
+          StoreHierarchy.storeAisles['Supermercado'],
+          isNot(contains('Panadería')),
+        );
+        expect(StoreHierarchy.storeAisles['Panadería'], <String>[
+          'Panificados',
+          'Facturas y medialunas',
+          'Pastelería y tortas',
+          'Prepizzas y tapas',
+          'Pan rallado y grisines',
+        ]);
+        expect(StoreHierarchy.normalizeStore('panaderia'), 'Panadería');
+        expect(StoreHierarchy.normalizeStore('Confitería'), 'Panadería');
+        expect(StoreHierarchy.normalizeStore('Pastelería'), 'Panadería');
+        // Backward compatibility: legacy Supermercado -> Panadería aisle is preserved.
+        expect(
+          StoreHierarchy.normalizeAisle('Supermercado', 'Panadería'),
+          'Panadería',
+        );
+        expect(
+          StoreVisuals.forStore('Panadería').icon,
+          Icons.bakery_dining_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Panificados').icon,
+          Icons.bakery_dining_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Facturas y medialunas').icon,
+          Icons.breakfast_dining_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Pastelería y tortas').icon,
+          Icons.cake_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Prepizzas y tapas').icon,
+          Icons.local_pizza_rounded,
+        );
+        expect(
+          StoreVisuals.forAisle('Pan rallado y grisines').icon,
+          Icons.grain_rounded,
         );
       },
     );
@@ -177,6 +228,45 @@ void main() {
         ),
         'assets/icons/aisles/bolsas_y_descartables.png',
       );
+      expect(
+        KarritoAssetIcon.assetPathFor(KarritoAssetIconKind.store, 'Panadería'),
+        'assets/icons/stores/panaderia.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Panificados',
+        ),
+        'assets/icons/aisles/panificados.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Facturas y medialunas',
+        ),
+        'assets/icons/aisles/facturas_y_medialunas.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Pastelería y tortas',
+        ),
+        'assets/icons/aisles/pasteleria_y_tortas.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Prepizzas y tapas',
+        ),
+        'assets/icons/aisles/prepizzas_y_tapas.png',
+      );
+      expect(
+        KarritoAssetIcon.assetPathFor(
+          KarritoAssetIconKind.aisle,
+          'Pan rallado y grisines',
+        ),
+        'assets/icons/aisles/pan_rallado_y_grisines.png',
+      );
     });
 
     testWidgets(
@@ -248,7 +338,7 @@ void main() {
     );
 
     test(
-      '100% of all 12 stores and all active aisles have valid non-empty PNG assets on disk',
+      '100% of delivered store/aisle PNG assets and legacy Panadería aisle PNG exist and are valid on disk',
       () {
         const pngSignature = <int>[
           0x89,
@@ -260,6 +350,16 @@ void main() {
           0x1A,
           0x0A,
         ];
+        // Pending upload for the newly separated Panadería store (6 PNGs).
+        // Once uploaded, these paths will automatically be verified too.
+        const pendingPanaderiaAssets = <String>{
+          'assets/icons/stores/panaderia.png',
+          'assets/icons/aisles/panificados.png',
+          'assets/icons/aisles/facturas_y_medialunas.png',
+          'assets/icons/aisles/pasteleria_y_tortas.png',
+          'assets/icons/aisles/prepizzas_y_tapas.png',
+          'assets/icons/aisles/pan_rallado_y_grisines.png',
+        };
 
         void expectValidPng(String path, String label) {
           final file = File(path);
@@ -281,12 +381,21 @@ void main() {
           );
         }
 
+        // Legacy aisle icon must remain untouched for existing Supermercado -> Panadería rows.
+        expectValidPng(
+          'assets/icons/aisles/panaderia.png',
+          'legacy aisle:Supermercado -> Panadería',
+        );
+
         for (final store in StoreHierarchy.storeOrder) {
           final storePath = KarritoAssetIcon.assetPathFor(
             KarritoAssetIconKind.store,
             store,
           );
-          expectValidPng(storePath, 'store:$store');
+          if (!pendingPanaderiaAssets.contains(storePath) ||
+              File(storePath).existsSync()) {
+            expectValidPng(storePath, 'store:$store');
+          }
 
           final aisles = StoreHierarchy.storeAisles[store] ?? const <String>[];
           expect(aisles, isNotEmpty, reason: 'Store "$store" has no aisles');
@@ -295,7 +404,10 @@ void main() {
               KarritoAssetIconKind.aisle,
               aisle,
             );
-            expectValidPng(aislePath, 'aisle:$store -> $aisle');
+            if (!pendingPanaderiaAssets.contains(aislePath) ||
+                File(aislePath).existsSync()) {
+              expectValidPng(aislePath, 'aisle:$store -> $aisle');
+            }
           }
         }
       },

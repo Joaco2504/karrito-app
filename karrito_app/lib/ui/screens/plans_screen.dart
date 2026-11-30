@@ -72,6 +72,10 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
     final proOffer = _offerFor(KarritoPlanTier.pro);
     final freeMax = prefs?.freeMaxLists ?? 3;
     final basicMax = prefs?.basicMaxLists ?? 10;
+    final proMax = prefs?.proMaxLists ?? 999;
+    final proListsLabel = proMax >= 999
+        ? 'Listas activas ilimitadas'
+        : 'Hasta $proMax listas activas simultáneas';
     final freeAi = MonetizationConfig.aiLimitsForPlan(
       KarritoPlanTier.free,
       freeDailyOverride: prefs?.freeDailyAiLimit,
@@ -249,7 +253,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Todas las herramientas para armar listas por voz o foto, compartir en vivo y controlar el gasto en caja.',
+                              'Todas las herramientas para cargar por voz, foto o recetas, compartir en vivo y controlar tu gasto en caja.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: karritoColors.textSecondary,
                                 height: 1.4,
@@ -258,23 +262,29 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             const SizedBox(height: 14),
                             const _PlanBenefitRow(
                               icon: Icons.check_circle_rounded,
-                              text: 'Sin publicidad y listas ilimitadas',
+                              text: 'Sin publicidad',
+                              highlight: true,
+                            ),
+                            _PlanBenefitRow(
+                              icon: Icons.checklist_rounded,
+                              text: proListsLabel,
                               highlight: true,
                             ),
                             _PlanBenefitRow(
                               icon: Icons.bolt_rounded,
                               text:
-                                  'Hasta ${proAi.dailyUses} armados automáticos por día (${proAi.maxChars} caracteres por envío)',
+                                  'Hasta ${proAi.dailyUses} armados automáticos por día (hasta ${proAi.maxChars} caracteres por envío)',
                               highlight: true,
                             ),
                             const _PlanBenefitRow(
                               icon: Icons.mic_rounded,
-                              text: 'Dictado por voz (armás tu lista hablando)',
+                              text:
+                                  'Dictado por voz y escaneo de fotos o capturas de WhatsApp',
                             ),
                             const _PlanBenefitRow(
-                              icon: Icons.document_scanner_rounded,
+                              icon: Icons.receipt_long_rounded,
                               text:
-                                  'Escaneo de listas en papel o capturas de WhatsApp',
+                                  'Conversor de recetas a paquetes reales del súper',
                             ),
                             const _PlanBenefitRow(
                               icon: Icons.sensors_rounded,
@@ -284,12 +294,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                             const _PlanBenefitRow(
                               icon: Icons.shopping_cart_checkout_rounded,
                               text:
-                                  'Calculadora de changuito e historial de gastos del mes',
-                            ),
-                            const _PlanBenefitRow(
-                              icon: Icons.receipt_long_rounded,
-                              text:
-                                  'Importador de recetas y proyectos por comercio',
+                                  'Calculadora de changuito y control de gastos del mes',
                             ),
                             const SizedBox(height: 16),
                             if (currentTier == KarritoPlanTier.pro)
@@ -407,28 +412,31 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Para comprar sin anuncios y guardar más listas activas.',
+                        'Ideal para comprar sin publicidad y tener más listas y armados diarios.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: karritoColors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 12),
                       const _PlanBenefitRow(
-                        icon: Icons.check_rounded,
-                        text: 'Sin publicidad en toda la app',
+                        icon: Icons.check_circle_rounded,
+                        text: 'Sin publicidad',
+                        highlight: true,
                       ),
                       _PlanBenefitRow(
-                        icon: Icons.check_rounded,
+                        icon: Icons.checklist_rounded,
                         text: 'Hasta $basicMax listas activas simultáneas',
+                        highlight: true,
                       ),
                       _PlanBenefitRow(
                         icon: Icons.bolt_rounded,
                         text:
-                            'Hasta ${basicAi.dailyUses} armados automáticos por día (${basicAi.maxChars} caracteres por envío)',
+                            'Hasta ${basicAi.dailyUses} armados automáticos por día (hasta ${basicAi.maxChars} caracteres por envío)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,
-                        text: 'Todo lo incluido en el Plan Gratis',
+                        text:
+                            'Incluye modo sin señal, orden de pasillos, productos frecuentes y respaldo en la nube',
                       ),
                       const SizedBox(height: 14),
                       if (currentTier == KarritoPlanTier.basic)
@@ -507,25 +515,37 @@ class _PlansScreenState extends ConsumerState<PlansScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Para organizar tus compras de todos los días sin costo.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: karritoColors.textSecondary,
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       _PlanBenefitRow(
-                        icon: Icons.check_rounded,
+                        icon: Icons.checklist_rounded,
+                        text: 'Hasta $freeMax listas activas simultáneas',
+                      ),
+                      _PlanBenefitRow(
+                        icon: Icons.bolt_rounded,
                         text:
-                            'Hasta $freeMax listas activas y ${freeAi.dailyUses} armados automáticos por día (${freeAi.maxChars} caracteres)',
+                            'Hasta ${freeAi.dailyUses} armados automáticos por día (hasta ${freeAi.maxChars} caracteres por envío)',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,
                         text:
-                            'Modo sin señal en el comercio y orden de pasillos',
+                            'Modo sin señal en el comercio, orden de pasillos y frecuentes sin límite',
                       ),
                       const _PlanBenefitRow(
                         icon: Icons.check_rounded,
                         text:
-                            'Compartir por WhatsApp y unirte gratis a listas en vivo',
+                            'Compartir por WhatsApp y unirte gratis a listas en vivo con código',
                       ),
                       const _PlanBenefitRow(
-                        icon: Icons.close_rounded,
-                        text: 'Muestra anuncios locales y de AdMob',
+                        icon: Icons.campaign_outlined,
+                        text:
+                            'Incluye avisos publicitarios y de comercios locales',
                         muted: true,
                       ),
                       if (currentTier == KarritoPlanTier.free) ...[

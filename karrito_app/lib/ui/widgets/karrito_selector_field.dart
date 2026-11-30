@@ -67,11 +67,12 @@ class KarritoSelectorField<T> extends StatelessWidget {
         final colorScheme = theme.colorScheme;
         final karritoColors = theme.extension<KarritoColors>()!;
         final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        final bottomInset = karritoBottomSafeInset(sheetContext);
 
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 22),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 22 + bottomInset),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

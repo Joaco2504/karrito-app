@@ -206,7 +206,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
     final colorScheme = theme.colorScheme;
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = karritoBottomSafeInset(context);
 
     final aisleOptions = _aisleOptions(_selectedStore);
     if (!aisleOptions.contains(_selectedAisle) && aisleOptions.isNotEmpty) {

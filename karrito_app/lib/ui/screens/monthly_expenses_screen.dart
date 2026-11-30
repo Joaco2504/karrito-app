@@ -37,7 +37,7 @@ class MonthlyExpensesScreen extends ConsumerWidget {
       useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) {
-        final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+        final bottomInset = karritoBottomSafeInset(sheetContext);
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
           child: Column(

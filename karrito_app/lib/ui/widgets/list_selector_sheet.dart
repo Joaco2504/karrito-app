@@ -189,11 +189,12 @@ class ListSelectorSheet extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final karritoColors = Theme.of(context).extension<KarritoColors>()!;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
+    final bottomInset = karritoBottomSafeInset(context);
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

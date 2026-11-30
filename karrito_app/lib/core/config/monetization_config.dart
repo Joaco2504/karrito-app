@@ -160,8 +160,16 @@ abstract final class MonetizationConfig {
   static const int voiceSampleRateHz = 16000;
 
   /// Lado mayor máximo al comprimir fotos o capturas antes de enviar a IA.
-  static const int maxImageDimensionPx = 1024;
+  /// 1440 px con calidad 82% conserva la legibilidad de capturas largas de
+  /// celular con compresión adaptativa hacia <= 400 KB.
+  static const int maxImageDimensionPx = 1440;
 
-  /// Calidad JPEG (75%) exigida por `karrito-media-guard`.
-  static const int imageJpegQuality = 75;
+  /// Calidad JPEG inicial (82%) para fotos y capturas de pantalla.
+  static const int imageJpegQuality = 82;
+
+  /// Peso objetivo máximo (400 KB) tras compresión adaptativa de imágenes.
+  static const int maxImageTargetBytes = 400 * 1024;
+
+  /// Timeout cliente (en segundos) para envíos de audio/imagen a `procesar-lista`.
+  static const int mediaRequestTimeoutSeconds = 70;
 }

@@ -413,6 +413,9 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         );
       } else if (outcome.addedCount > 0) {
         _emitFeedback(AppStrings.addedItemsNotice(outcome.addedCount));
+      } else {
+        _emitFeedback(AppStrings.noProductsDetectedError, isError: true);
+        return false;
       }
 
       if (outcome.fromAiCount > 0) {
@@ -1099,9 +1102,11 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       );
       if (outcome.addedCount > 0) {
         _emitFeedback(AppStrings.addedItemsNotice(outcome.addedCount));
+        _triggerBackgroundSync();
+        return true;
       }
-      _triggerBackgroundSync();
-      return outcome.addedCount > 0;
+      _emitFeedback(AppStrings.recipeNoItemsDetectedError, isError: true);
+      return false;
     } on ShoppingActionException catch (e) {
       _emitFeedback(e.message, isError: true);
       return false;
@@ -1451,8 +1456,25 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     await _repo.updatePreferences(themeMode: themeMode);
   }
 
-  Future<void> completeOnboarding({required String city}) async {
-    await _repo.updatePreferences(city: city, onboardingCompleted: true);
+  Future<void> completeOnboarding({
+    required String city,
+    String? displayName,
+  }) async {
+    final trimmedName = displayName?.trim();
+    await _repo.updatePreferences(
+      city: city,
+      localDisplayName: (trimmedName != null && trimmedName.length >= 2)
+          ? trimmedName
+          : null,
+      onboardingCompleted: true,
+    );
+    _triggerBackgroundSync();
+  }
+
+  Future<void> setLocalDisplayName(String displayName) async {
+    final trimmed = displayName.trim();
+    if (trimmed.length < 2) return;
+    await _repo.updatePreferences(localDisplayName: trimmed);
     _triggerBackgroundSync();
   }
 

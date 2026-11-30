@@ -49,17 +49,22 @@ class ProfileMenuSheet extends ConsumerWidget {
         googlePhotoUrl != null &&
         googlePhotoUrl.trim().isNotEmpty;
 
+    final localName = prefs?.localDisplayName?.trim();
+    final hasLocalName = localName != null && localName.isNotEmpty;
     final headerTitle = account.isAnonymous
-        ? AppStrings.guestAccountTitle
+        ? (hasLocalName ? localName : AppStrings.guestAccountTitle)
         : (account.displayName?.trim().isNotEmpty == true
               ? account.displayName!.trim()
               : (account.email ?? AppStrings.linkedAccountTitle));
     final headerSubtitle = account.isAnonymous
-        ? AppStrings.settingsLocalBadge
+        ? (hasLocalName
+              ? AppStrings.guestAccountTitle
+              : AppStrings.settingsLocalBadge)
         : (account.email ?? AppStrings.linkedAccountTitle);
+    final bottomInset = karritoBottomSafeInset(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

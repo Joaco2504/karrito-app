@@ -686,3 +686,13 @@ class AppTheme {
     );
   }
 }
+
+/// Returns the bottom inset required so actions in modal bottom sheets and
+/// bottom bars stay clear of BOTH the soft keyboard (`viewInsets.bottom`) and
+/// Android 15/16/17 3-button or gesture navigation bars (`viewPadding.bottom`)
+/// without double-padding when the keyboard is visible.
+double karritoBottomSafeInset(BuildContext context) {
+  final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+  final systemNav = MediaQuery.viewPaddingOf(context).bottom;
+  return keyboard > systemNav ? keyboard : systemNav;
+}

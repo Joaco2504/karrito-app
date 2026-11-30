@@ -37,7 +37,7 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
     adminClient
       .from("users_profile")
       .select(
-        "id, email, plan_tier, city, daily_ai_count, last_ai_date, fcm_token, is_banned, created_at, updated_at",
+        "id, email, display_name, plan_tier, city, daily_ai_count, last_ai_date, fcm_token, is_banned, created_at, updated_at",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })

@@ -55,7 +55,9 @@ abstract interface class MediaCaptureService {
 
 /// Enforces `.agents/skills/karrito-media-guard/SKILL.md`:
 /// - Voice: M4A/AAC-LC at 48 kbps, rejected client-side if > 60 s or > 500 KB.
-/// - Images: compressed to max 1024 px longest side, JPEG quality 75%.
+/// - Images: compressed to max 1440 px longest side, JPEG quality 82%, with an
+///   adaptive second pass so dense phone screenshots stay compact (<= 400 KB)
+///   and legible without triggering Edge Function timeouts.
 class KarritoMediaCaptureService implements MediaCaptureService {
   KarritoMediaCaptureService({AudioRecorder? recorder, ImagePicker? picker})
     : _recorder = recorder ?? AudioRecorder(),
@@ -64,6 +66,14 @@ class KarritoMediaCaptureService implements MediaCaptureService {
   final AudioRecorder _recorder;
   final ImagePicker _picker;
   String? _currentRecordingPath;
+
+  /// Adaptive compression steps applied after the initial 1440 px / 82% pass
+  /// when a dense high-resolution screenshot still exceeds 400 KB.
+  static const List<({int maxDimensionPx, int quality})>
+  adaptiveImageFallbackSteps = <({int maxDimensionPx, int quality})>[
+    (maxDimensionPx: 1200, quality: 72),
+    (maxDimensionPx: 1024, quality: 64),
+  ];
 
   /// Pure validation rule required by `karrito-media-guard`.
   static void validateVoiceLimits({
@@ -204,10 +214,38 @@ class KarritoMediaCaptureService implements MediaCaptureService {
       );
     }
 
+    var finalBytes = compressed;
+
+    // Second adaptive pass for dense high-res screenshots (> 400 KB) so upload
+    // + vision analysis stays crisp and well inside the 70 s timeout window.
+    if (finalBytes.length > MonetizationConfig.maxImageTargetBytes) {
+      for (final step in adaptiveImageFallbackSteps) {
+        try {
+          final smaller = await FlutterImageCompress.compressWithList(
+            finalBytes,
+            minWidth: step.maxDimensionPx,
+            minHeight: step.maxDimensionPx,
+            quality: step.quality,
+            format: CompressFormat.jpeg,
+            keepExif: false,
+          );
+          if (smaller.isNotEmpty && smaller.length < finalBytes.length) {
+            finalBytes = smaller;
+          }
+          if (finalBytes.length <= MonetizationConfig.maxImageTargetBytes) {
+            break;
+          }
+        } catch (e) {
+          debugPrint('Karrito adaptive image compression pass skipped: $e');
+          break;
+        }
+      }
+    }
+
     return EncodedImagePayload(
-      base64Data: base64Encode(compressed),
+      base64Data: base64Encode(finalBytes),
       mimeType: 'image/jpeg',
-      byteLength: compressed.length,
+      byteLength: finalBytes.length,
     );
   }
 

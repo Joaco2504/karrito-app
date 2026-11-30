@@ -2321,6 +2321,17 @@ class $LocalPreferencesTable extends LocalPreferences
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _localDisplayNameMeta = const VerificationMeta(
+    'localDisplayName',
+  );
+  @override
+  late final GeneratedColumn<String> localDisplayName = GeneratedColumn<String>(
+    'local_display_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _planTierMeta = const VerificationMeta(
     'planTier',
   );
@@ -2498,6 +2509,7 @@ class $LocalPreferencesTable extends LocalPreferences
     remindersEnabled,
     avatarChoice,
     googlePhotoUrl,
+    localDisplayName,
     planTier,
     freeMaxLists,
     basicMaxLists,
@@ -2600,6 +2612,15 @@ class $LocalPreferencesTable extends LocalPreferences
         googlePhotoUrl.isAcceptableOrUnknown(
           data['google_photo_url']!,
           _googlePhotoUrlMeta,
+        ),
+      );
+    }
+    if (data.containsKey('local_display_name')) {
+      context.handle(
+        _localDisplayNameMeta,
+        localDisplayName.isAcceptableOrUnknown(
+          data['local_display_name']!,
+          _localDisplayNameMeta,
         ),
       );
     }
@@ -2775,6 +2796,10 @@ class $LocalPreferencesTable extends LocalPreferences
         DriftSqlType.string,
         data['${effectivePrefix}google_photo_url'],
       ),
+      localDisplayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_display_name'],
+      ),
       planTier: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}plan_tier'],
@@ -2852,6 +2877,7 @@ class UserPreferencesEntity extends DataClass
   final bool remindersEnabled;
   final String avatarChoice;
   final String? googlePhotoUrl;
+  final String? localDisplayName;
   final String planTier;
   final int freeMaxLists;
   final int basicMaxLists;
@@ -2877,6 +2903,7 @@ class UserPreferencesEntity extends DataClass
     required this.remindersEnabled,
     required this.avatarChoice,
     this.googlePhotoUrl,
+    this.localDisplayName,
     required this.planTier,
     required this.freeMaxLists,
     required this.basicMaxLists,
@@ -2906,6 +2933,9 @@ class UserPreferencesEntity extends DataClass
     map['avatar_choice'] = Variable<String>(avatarChoice);
     if (!nullToAbsent || googlePhotoUrl != null) {
       map['google_photo_url'] = Variable<String>(googlePhotoUrl);
+    }
+    if (!nullToAbsent || localDisplayName != null) {
+      map['local_display_name'] = Variable<String>(localDisplayName);
     }
     map['plan_tier'] = Variable<String>(planTier);
     map['free_max_lists'] = Variable<int>(freeMaxLists);
@@ -2944,6 +2974,9 @@ class UserPreferencesEntity extends DataClass
       googlePhotoUrl: googlePhotoUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(googlePhotoUrl),
+      localDisplayName: localDisplayName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localDisplayName),
       planTier: Value(planTier),
       freeMaxLists: Value(freeMaxLists),
       basicMaxLists: Value(basicMaxLists),
@@ -2985,6 +3018,7 @@ class UserPreferencesEntity extends DataClass
       remindersEnabled: serializer.fromJson<bool>(json['remindersEnabled']),
       avatarChoice: serializer.fromJson<String>(json['avatarChoice']),
       googlePhotoUrl: serializer.fromJson<String?>(json['googlePhotoUrl']),
+      localDisplayName: serializer.fromJson<String?>(json['localDisplayName']),
       planTier: serializer.fromJson<String>(json['planTier']),
       freeMaxLists: serializer.fromJson<int>(json['freeMaxLists']),
       basicMaxLists: serializer.fromJson<int>(json['basicMaxLists']),
@@ -3015,6 +3049,7 @@ class UserPreferencesEntity extends DataClass
       'remindersEnabled': serializer.toJson<bool>(remindersEnabled),
       'avatarChoice': serializer.toJson<String>(avatarChoice),
       'googlePhotoUrl': serializer.toJson<String?>(googlePhotoUrl),
+      'localDisplayName': serializer.toJson<String?>(localDisplayName),
       'planTier': serializer.toJson<String>(planTier),
       'freeMaxLists': serializer.toJson<int>(freeMaxLists),
       'basicMaxLists': serializer.toJson<int>(basicMaxLists),
@@ -3043,6 +3078,7 @@ class UserPreferencesEntity extends DataClass
     bool? remindersEnabled,
     String? avatarChoice,
     Value<String?> googlePhotoUrl = const Value.absent(),
+    Value<String?> localDisplayName = const Value.absent(),
     String? planTier,
     int? freeMaxLists,
     int? basicMaxLists,
@@ -3070,6 +3106,9 @@ class UserPreferencesEntity extends DataClass
     googlePhotoUrl: googlePhotoUrl.present
         ? googlePhotoUrl.value
         : this.googlePhotoUrl,
+    localDisplayName: localDisplayName.present
+        ? localDisplayName.value
+        : this.localDisplayName,
     planTier: planTier ?? this.planTier,
     freeMaxLists: freeMaxLists ?? this.freeMaxLists,
     basicMaxLists: basicMaxLists ?? this.basicMaxLists,
@@ -3113,6 +3152,9 @@ class UserPreferencesEntity extends DataClass
       googlePhotoUrl: data.googlePhotoUrl.present
           ? data.googlePhotoUrl.value
           : this.googlePhotoUrl,
+      localDisplayName: data.localDisplayName.present
+          ? data.localDisplayName.value
+          : this.localDisplayName,
       planTier: data.planTier.present ? data.planTier.value : this.planTier,
       freeMaxLists: data.freeMaxLists.present
           ? data.freeMaxLists.value
@@ -3169,6 +3211,7 @@ class UserPreferencesEntity extends DataClass
           ..write('remindersEnabled: $remindersEnabled, ')
           ..write('avatarChoice: $avatarChoice, ')
           ..write('googlePhotoUrl: $googlePhotoUrl, ')
+          ..write('localDisplayName: $localDisplayName, ')
           ..write('planTier: $planTier, ')
           ..write('freeMaxLists: $freeMaxLists, ')
           ..write('basicMaxLists: $basicMaxLists, ')
@@ -3199,6 +3242,7 @@ class UserPreferencesEntity extends DataClass
     remindersEnabled,
     avatarChoice,
     googlePhotoUrl,
+    localDisplayName,
     planTier,
     freeMaxLists,
     basicMaxLists,
@@ -3228,6 +3272,7 @@ class UserPreferencesEntity extends DataClass
           other.remindersEnabled == this.remindersEnabled &&
           other.avatarChoice == this.avatarChoice &&
           other.googlePhotoUrl == this.googlePhotoUrl &&
+          other.localDisplayName == this.localDisplayName &&
           other.planTier == this.planTier &&
           other.freeMaxLists == this.freeMaxLists &&
           other.basicMaxLists == this.basicMaxLists &&
@@ -3255,6 +3300,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
   final Value<bool> remindersEnabled;
   final Value<String> avatarChoice;
   final Value<String?> googlePhotoUrl;
+  final Value<String?> localDisplayName;
   final Value<String> planTier;
   final Value<int> freeMaxLists;
   final Value<int> basicMaxLists;
@@ -3280,6 +3326,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.remindersEnabled = const Value.absent(),
     this.avatarChoice = const Value.absent(),
     this.googlePhotoUrl = const Value.absent(),
+    this.localDisplayName = const Value.absent(),
     this.planTier = const Value.absent(),
     this.freeMaxLists = const Value.absent(),
     this.basicMaxLists = const Value.absent(),
@@ -3306,6 +3353,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.remindersEnabled = const Value.absent(),
     this.avatarChoice = const Value.absent(),
     this.googlePhotoUrl = const Value.absent(),
+    this.localDisplayName = const Value.absent(),
     this.planTier = const Value.absent(),
     this.freeMaxLists = const Value.absent(),
     this.basicMaxLists = const Value.absent(),
@@ -3332,6 +3380,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Expression<bool>? remindersEnabled,
     Expression<String>? avatarChoice,
     Expression<String>? googlePhotoUrl,
+    Expression<String>? localDisplayName,
     Expression<String>? planTier,
     Expression<int>? freeMaxLists,
     Expression<int>? basicMaxLists,
@@ -3359,6 +3408,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       if (remindersEnabled != null) 'reminders_enabled': remindersEnabled,
       if (avatarChoice != null) 'avatar_choice': avatarChoice,
       if (googlePhotoUrl != null) 'google_photo_url': googlePhotoUrl,
+      if (localDisplayName != null) 'local_display_name': localDisplayName,
       if (planTier != null) 'plan_tier': planTier,
       if (freeMaxLists != null) 'free_max_lists': freeMaxLists,
       if (basicMaxLists != null) 'basic_max_lists': basicMaxLists,
@@ -3387,6 +3437,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Value<bool>? remindersEnabled,
     Value<String>? avatarChoice,
     Value<String?>? googlePhotoUrl,
+    Value<String?>? localDisplayName,
     Value<String>? planTier,
     Value<int>? freeMaxLists,
     Value<int>? basicMaxLists,
@@ -3413,6 +3464,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       avatarChoice: avatarChoice ?? this.avatarChoice,
       googlePhotoUrl: googlePhotoUrl ?? this.googlePhotoUrl,
+      localDisplayName: localDisplayName ?? this.localDisplayName,
       planTier: planTier ?? this.planTier,
       freeMaxLists: freeMaxLists ?? this.freeMaxLists,
       basicMaxLists: basicMaxLists ?? this.basicMaxLists,
@@ -3462,6 +3514,9 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     }
     if (googlePhotoUrl.present) {
       map['google_photo_url'] = Variable<String>(googlePhotoUrl.value);
+    }
+    if (localDisplayName.present) {
+      map['local_display_name'] = Variable<String>(localDisplayName.value);
     }
     if (planTier.present) {
       map['plan_tier'] = Variable<String>(planTier.value);
@@ -3521,6 +3576,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
           ..write('remindersEnabled: $remindersEnabled, ')
           ..write('avatarChoice: $avatarChoice, ')
           ..write('googlePhotoUrl: $googlePhotoUrl, ')
+          ..write('localDisplayName: $localDisplayName, ')
           ..write('planTier: $planTier, ')
           ..write('freeMaxLists: $freeMaxLists, ')
           ..write('basicMaxLists: $basicMaxLists, ')
@@ -6411,6 +6467,7 @@ typedef $$LocalPreferencesTableCreateCompanionBuilder =
       Value<bool> remindersEnabled,
       Value<String> avatarChoice,
       Value<String?> googlePhotoUrl,
+      Value<String?> localDisplayName,
       Value<String> planTier,
       Value<int> freeMaxLists,
       Value<int> basicMaxLists,
@@ -6438,6 +6495,7 @@ typedef $$LocalPreferencesTableUpdateCompanionBuilder =
       Value<bool> remindersEnabled,
       Value<String> avatarChoice,
       Value<String?> googlePhotoUrl,
+      Value<String?> localDisplayName,
       Value<String> planTier,
       Value<int> freeMaxLists,
       Value<int> basicMaxLists,
@@ -6510,6 +6568,11 @@ class $$LocalPreferencesTableFilterComposer
 
   ColumnFilters<String> get googlePhotoUrl => $composableBuilder(
     column: $table.googlePhotoUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localDisplayName => $composableBuilder(
+    column: $table.localDisplayName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6643,6 +6706,11 @@ class $$LocalPreferencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get localDisplayName => $composableBuilder(
+    column: $table.localDisplayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get planTier => $composableBuilder(
     column: $table.planTier,
     builder: (column) => ColumnOrderings(column),
@@ -6767,6 +6835,11 @@ class $$LocalPreferencesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get localDisplayName => $composableBuilder(
+    column: $table.localDisplayName,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get planTier =>
       $composableBuilder(column: $table.planTier, builder: (column) => column);
 
@@ -6883,6 +6956,7 @@ class $$LocalPreferencesTableTableManager
                 Value<bool> remindersEnabled = const Value.absent(),
                 Value<String> avatarChoice = const Value.absent(),
                 Value<String?> googlePhotoUrl = const Value.absent(),
+                Value<String?> localDisplayName = const Value.absent(),
                 Value<String> planTier = const Value.absent(),
                 Value<int> freeMaxLists = const Value.absent(),
                 Value<int> basicMaxLists = const Value.absent(),
@@ -6908,6 +6982,7 @@ class $$LocalPreferencesTableTableManager
                 remindersEnabled: remindersEnabled,
                 avatarChoice: avatarChoice,
                 googlePhotoUrl: googlePhotoUrl,
+                localDisplayName: localDisplayName,
                 planTier: planTier,
                 freeMaxLists: freeMaxLists,
                 basicMaxLists: basicMaxLists,
@@ -6935,6 +7010,7 @@ class $$LocalPreferencesTableTableManager
                 Value<bool> remindersEnabled = const Value.absent(),
                 Value<String> avatarChoice = const Value.absent(),
                 Value<String?> googlePhotoUrl = const Value.absent(),
+                Value<String?> localDisplayName = const Value.absent(),
                 Value<String> planTier = const Value.absent(),
                 Value<int> freeMaxLists = const Value.absent(),
                 Value<int> basicMaxLists = const Value.absent(),
@@ -6960,6 +7036,7 @@ class $$LocalPreferencesTableTableManager
                 remindersEnabled: remindersEnabled,
                 avatarChoice: avatarChoice,
                 googlePhotoUrl: googlePhotoUrl,
+                localDisplayName: localDisplayName,
                 planTier: planTier,
                 freeMaxLists: freeMaxLists,
                 basicMaxLists: basicMaxLists,

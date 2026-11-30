@@ -1788,7 +1788,15 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         ),
                       ),
                     SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        28 +
+                            (isPro
+                                ? 0
+                                : MediaQuery.viewPaddingOf(context).bottom),
+                      ),
                       sliver: SliverList.builder(
                         itemCount: sortedAisles.length,
                         itemBuilder: (context, index) {
@@ -1869,9 +1877,10 @@ class _ProCartSummaryBar extends StatelessWidget {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
+    final bottomNavInset = MediaQuery.viewPaddingOf(context).bottom;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      margin: EdgeInsets.fromLTRB(16, 4, 16, 10 + bottomNavInset),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: isDark

@@ -5,6 +5,7 @@ export type AccountTypeFilter = "__all__" | "google" | "anonymous";
 export interface UserProfileRow {
   id: string;
   email: string | null;
+  display_name: string | null;
   plan_tier: PlanTier;
   city: string;
   daily_ai_count: number;

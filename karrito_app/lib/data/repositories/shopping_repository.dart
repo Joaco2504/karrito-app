@@ -652,7 +652,9 @@ class ShoppingRepository {
     try {
       final response = await _aiClassifier.classifyText(textForAi);
       quotaInfo = response.quota;
-      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      if (response.items.isNotEmpty) {
+        await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      }
       aiAdded = await _insertAiItemsAndLearn(
         listId: listId,
         rawText: textForAi,
@@ -699,7 +701,9 @@ class ShoppingRepository {
         audioBase64: audioBase64,
         mimeType: mimeType,
       );
-      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      if (response.items.isNotEmpty) {
+        await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      }
       final aiAdded = await _insertAiItemsAndLearn(
         listId: listId,
         rawText: 'Dictado por voz',
@@ -718,7 +722,7 @@ class ShoppingRepository {
     }
   }
 
-  /// Processes a Pro photo or WhatsApp screenshot (JPEG <= 1024 px, 75% quality)
+  /// Processes a Pro photo or WhatsApp screenshot (JPEG <= 1440 px, 82% quality)
   /// via `procesar-lista` and inserts + learns all returned items in Drift.
   Future<AddItemsOutcome> addItemsFromImage({
     required String listId,
@@ -731,7 +735,9 @@ class ShoppingRepository {
         imageBase64: imageBase64,
         mimeType: mimeType,
       );
-      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      if (response.items.isNotEmpty) {
+        await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      }
       final aiAdded = await _insertAiItemsAndLearn(
         listId: listId,
         rawText: 'Lista escaneada por foto',
@@ -795,7 +801,9 @@ class ShoppingRepository {
         trimmed,
         isRecipe: true,
       );
-      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      if (response.items.isNotEmpty) {
+        await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      }
       return RecipePackageNormalizer.normalizeRecipeItems(
         response.items,
         dishLabel: trimmed,
@@ -807,7 +815,7 @@ class ShoppingRepository {
   }
 
   /// Calls `procesar-lista` with an uploaded recipe photo/screenshot
-  /// (`is_recipe: true`, JPEG <= 1024 px 75%) and returns the normalized
+  /// (`is_recipe: true`, JPEG <= 1440 px 82%) and returns the normalized
   /// commercial-package ingredient preview.
   Future<List<ProcessedAiItem>> previewRecipeFromImage({
     required String imageBase64,
@@ -828,7 +836,9 @@ class ShoppingRepository {
         isRecipe: true,
         textHint: dishHint,
       );
-      await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      if (response.items.isNotEmpty) {
+        await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
+      }
       return RecipePackageNormalizer.normalizeRecipeItems(
         response.items,
         dishLabel: dishHint,
@@ -894,10 +904,10 @@ class ShoppingRepository {
           final combinedText = chunk.map((r) => r.rawText).join('\n');
           try {
             final response = await _aiClassifier.classifyText(combinedText);
-            await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
             if (response.items.isEmpty) {
               continue;
             }
+            await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
 
             final resolved = await _replacePendingRowsWithAiResults(
               listId: listId,
@@ -1321,6 +1331,7 @@ class ShoppingRepository {
               remindersEnabled: Value(false),
               avatarChoice: Value('avatar_1'),
               googlePhotoUrl: Value<String?>(null),
+              localDisplayName: Value<String?>(null),
               planTier: Value('free'),
               freeMaxLists: Value(3),
               basicMaxLists: Value(10),
@@ -1353,6 +1364,8 @@ class ShoppingRepository {
     String? avatarChoice,
     String? googlePhotoUrl,
     bool clearGooglePhotoUrl = false,
+    String? localDisplayName,
+    bool clearLocalDisplayName = false,
     String? planTier,
     int? freeMaxLists,
     int? basicMaxLists,
@@ -1360,6 +1373,7 @@ class ShoppingRepository {
     double? monthlyBudgetArs,
     bool clearMonthlyBudget = false,
   }) async {
+    final trimmedLocalName = localDisplayName?.trim();
     await _db
         .into(_db.localPreferences)
         .insertOnConflictUpdate(
@@ -1391,6 +1405,11 @@ class ShoppingRepository {
                 ? const Value<String?>(null)
                 : (googlePhotoUrl != null
                       ? Value<String?>(googlePhotoUrl)
+                      : const Value.absent()),
+            localDisplayName: clearLocalDisplayName
+                ? const Value<String?>(null)
+                : (trimmedLocalName != null && trimmedLocalName.isNotEmpty
+                      ? Value<String?>(trimmedLocalName)
                       : const Value.absent()),
             planTier: planTier != null ? Value(planTier) : const Value.absent(),
             freeMaxLists: freeMaxLists != null

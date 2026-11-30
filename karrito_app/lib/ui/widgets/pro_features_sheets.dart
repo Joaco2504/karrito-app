@@ -253,9 +253,10 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
+    final bottomInset = karritoBottomSafeInset(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -430,8 +431,10 @@ class ScanPhotoSourceSheet {
           );
         }
 
+        final bottomInset = karritoBottomSafeInset(sheetContext);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -693,7 +696,7 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
       if (items.isEmpty) {
         setState(() {
           _isAnalyzing = false;
-          _errorText = AppStrings.recipeNoItemsDetectedError;
+          _errorText = AppStrings.recipePhotoNoItemsDetectedError;
         });
         return;
       }
@@ -799,7 +802,7 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
     final colorScheme = theme.colorScheme;
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = karritoBottomSafeInset(context);
     final previewItems = _previewItems;
 
     return SingleChildScrollView(
@@ -1377,7 +1380,7 @@ class _ItemPriceInputSheetState extends State<ItemPriceInputSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = karritoBottomSafeInset(context);
     final previewTotal = _computedTotal();
     final qtyLabel =
         '${ShareService.formatQuantity(widget.item.quantity)} ${widget.item.unit}';

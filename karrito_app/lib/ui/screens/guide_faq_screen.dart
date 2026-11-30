@@ -5,7 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../widgets/karrito_bounce_button.dart';
 import 'onboarding_screen.dart';
 
-/// Combined interactive basic guide (3-step illustrated carousel) and expandable
+/// Combined interactive basic guide (4-step illustrated carousel) and expandable
 /// 9-question FAQ accordion opened from the profile menu.
 class GuideFaqScreen extends StatefulWidget {
   const GuideFaqScreen({super.key});
@@ -24,25 +24,32 @@ class _GuideFaqScreenState extends State<GuideFaqScreen> {
   >
   _steps = [
     (
-      icon: Icons.auto_fix_high_rounded,
-      badge: 'Paso 1 · Carga rápida',
+      icon: Icons.storefront_rounded,
+      badge: 'Paso 1 · Por comercio y pasillo',
       title: AppStrings.onboardingCard1Title,
       body: AppStrings.onboardingCard1Body,
       tip: AppStrings.onboardingCard1Example,
     ),
     (
-      icon: Icons.storefront_rounded,
-      badge: 'Paso 2 · Por rubro y pasillo',
+      icon: Icons.checklist_rtl_rounded,
+      badge: 'Paso 2 · Tachado y total sin señal',
       title: AppStrings.onboardingCard2Title,
       body: AppStrings.onboardingCard2Body,
       tip: AppStrings.onboardingCard2Example,
     ),
     (
       icon: Icons.restaurant_menu_rounded,
-      badge: 'Paso 3 · Recetas a paquetes',
+      badge: 'Paso 3 · Recetas a ingredientes',
       title: AppStrings.onboardingCard3Title,
       body: AppStrings.onboardingCard3Body,
       tip: AppStrings.onboardingCard3Example,
+    ),
+    (
+      icon: Icons.cloud_sync_rounded,
+      badge: 'Paso 4 · Respaldo y listas en vivo',
+      title: AppStrings.onboardingCard4Title,
+      body: AppStrings.onboardingCard4Body,
+      tip: AppStrings.onboardingCard4Example,
     ),
   ];
 

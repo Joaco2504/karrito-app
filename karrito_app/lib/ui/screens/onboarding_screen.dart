@@ -10,6 +10,178 @@ import '../widgets/karrito_asset_icon.dart';
 import '../widgets/karrito_bounce_button.dart';
 import '../widgets/karrito_selector_field.dart';
 
+/// Prompts the user for a local name or nickname (minimum 2 characters) used
+/// when continuing without Google or editing their local profile name.
+Future<String?> showLocalDisplayNameSheet(
+  BuildContext context, {
+  String? initialName,
+  String title = AppStrings.localNameSheetTitle,
+  String subtitle = AppStrings.localNameSheetBody,
+  String confirmLabel = AppStrings.localNameContinueButton,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (sheetContext) => _LocalDisplayNameSheet(
+      initialName: initialName,
+      title: title,
+      subtitle: subtitle,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _LocalDisplayNameSheet extends StatefulWidget {
+  const _LocalDisplayNameSheet({
+    required this.title,
+    required this.subtitle,
+    required this.confirmLabel,
+    this.initialName,
+  });
+
+  final String? initialName;
+  final String title;
+  final String subtitle;
+  final String confirmLabel;
+
+  @override
+  State<_LocalDisplayNameSheet> createState() => _LocalDisplayNameSheetState();
+}
+
+class _LocalDisplayNameSheetState extends State<_LocalDisplayNameSheet> {
+  late final TextEditingController _controller;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName?.trim() ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _controller.text.trim();
+    if (trimmed.length < 2) {
+      setState(() => _errorText = AppStrings.localNameMinLengthError);
+      return;
+    }
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final karritoColors = theme.extension<KarritoColors>()!;
+    final bottomInset = karritoBottomSafeInset(context);
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: karritoColors.accentContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  size: 22,
+                  color: karritoColors.accentSoft,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            widget.subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: karritoColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const KarritoFieldLabel(AppStrings.localNameLabel),
+          const SizedBox(height: 6),
+          TextField(
+            key: const ValueKey<String>('onboarding_local_name_field'),
+            controller: _controller,
+            autofocus: true,
+            maxLength: 60,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              hintText: AppStrings.localNameHint,
+              errorText: _errorText,
+              counterText: '',
+              prefixIcon: Icon(
+                Icons.badge_outlined,
+                size: 20,
+                color: karritoColors.accentSoft,
+              ),
+            ),
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text(AppStrings.cancelButton),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: KarritoBounceButton(
+                  child: FilledButton(
+                    key: const ValueKey<String>(
+                      'onboarding_local_name_confirm_button',
+                    ),
+                    onPressed: _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: karritoColors.cta,
+                      foregroundColor: karritoColors.onCta,
+                    ),
+                    child: Text(widget.confirmLabel),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({this.isReviewMode = false, super.key});
 
@@ -24,7 +196,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   late String _selectedCity;
   int _currentPage = 0;
 
-  static const int _totalSteps = 3;
+  static const int _totalSteps = 4;
 
   @override
   void initState() {
@@ -59,9 +231,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (mounted) {
         Navigator.of(context).pop();
       }
-    } else {
-      await controller.completeOnboarding(city: _selectedCity);
+      return;
     }
+
+    final existingName = ref
+        .read(preferencesProvider)
+        .value
+        ?.localDisplayName
+        ?.trim();
+    final chosenName = await showLocalDisplayNameSheet(
+      context,
+      initialName: existingName,
+    );
+    if (chosenName == null || chosenName.trim().length < 2 || !mounted) {
+      return;
+    }
+
+    await controller.completeOnboarding(
+      city: _selectedCity,
+      displayName: chosenName.trim(),
+    );
   }
 
   Future<void> _handleSignInWithGoogle() async {
@@ -183,27 +372,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     children: const [
                       _OnboardingStepSlide(
                         stepNumber: 1,
-                        badgeLabel: 'Carga rápida',
-                        badgeIcon: Icons.auto_fix_high_rounded,
+                        totalSteps: _totalSteps,
+                        badgeLabel: 'Por comercio y pasillo',
+                        badgeIcon: Icons.storefront_rounded,
                         title: AppStrings.onboardingCard1Title,
                         body: AppStrings.onboardingCard1Body,
                         illustration: _MixedInputFlowIllustration(),
                       ),
                       _OnboardingStepSlide(
                         stepNumber: 2,
-                        badgeLabel: 'Por comercio y pasillo',
-                        badgeIcon: Icons.storefront_rounded,
+                        totalSteps: _totalSteps,
+                        badgeLabel: 'Tachado y total sin señal',
+                        badgeIcon: Icons.checklist_rtl_rounded,
                         title: AppStrings.onboardingCard2Title,
                         body: AppStrings.onboardingCard2Body,
                         illustration: _StoreGroupingFlowIllustration(),
                       ),
                       _OnboardingStepSlide(
                         stepNumber: 3,
-                        badgeLabel: 'Recetas a paquetes',
+                        totalSteps: _totalSteps,
+                        badgeLabel: 'Recetas a ingredientes',
                         badgeIcon: Icons.restaurant_menu_rounded,
                         title: AppStrings.onboardingCard3Title,
                         body: AppStrings.onboardingCard3Body,
                         illustration: _RecipeConversionFlowIllustration(),
+                      ),
+                      _OnboardingStepSlide(
+                        stepNumber: 4,
+                        totalSteps: _totalSteps,
+                        badgeLabel: 'Respaldo y listas en vivo',
+                        badgeIcon: Icons.cloud_sync_rounded,
+                        title: AppStrings.onboardingCard4Title,
+                        body: AppStrings.onboardingCard4Body,
+                        illustration: _CloudSyncFlowIllustration(),
                       ),
                     ],
                   ),
@@ -408,6 +609,7 @@ class _StepArrowButton extends StatelessWidget {
 class _OnboardingStepSlide extends StatelessWidget {
   const _OnboardingStepSlide({
     required this.stepNumber,
+    required this.totalSteps,
     required this.badgeLabel,
     required this.badgeIcon,
     required this.title,
@@ -416,6 +618,7 @@ class _OnboardingStepSlide extends StatelessWidget {
   });
 
   final int stepNumber;
+  final int totalSteps;
   final String badgeLabel;
   final IconData badgeIcon;
   final String title;
@@ -492,7 +695,7 @@ class _OnboardingStepSlide extends StatelessWidget {
                     ),
                     const Spacer(),
                     Text(
-                      '$stepNumber / 3',
+                      '$stepNumber / $totalSteps',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: karritoColors.textSecondary,
@@ -534,8 +737,9 @@ class _OnboardingStepSlide extends StatelessWidget {
   }
 }
 
-/// Reusable 24 px rounded shadow frame displaying `assets/onboarding/step_N.png`
-/// with automatic fallback illustration if the asset is not present.
+/// Reusable 24 px rounded shadow frame displaying themed onboarding assets
+/// (`assets/onboarding/step_N_light.png` and `assets/onboarding/step_N_dark.png`)
+/// with graceful fallback to legacy `step_N.png` and vector illustrations.
 class OnboardingVisualFrame extends StatelessWidget {
   const OnboardingVisualFrame({
     required this.stepNumber,
@@ -548,20 +752,55 @@ class OnboardingVisualFrame extends StatelessWidget {
   final String semanticLabel;
   final Widget fallbackIllustration;
 
-  static String assetPathForStep(int stepNumber) =>
+  static String lightAssetPathForStep(int stepNumber) =>
+      'assets/onboarding/step_${stepNumber}_light.png';
+
+  static String darkAssetPathForStep(int stepNumber) =>
+      'assets/onboarding/step_${stepNumber}_dark.png';
+
+  static String legacyAssetPathForStep(int stepNumber) =>
       'assets/onboarding/step_$stepNumber.png';
+
+  static String assetPathForStep(int stepNumber, {bool isDark = false}) =>
+      isDark
+      ? darkAssetPathForStep(stepNumber)
+      : lightAssetPathForStep(stepNumber);
+
+  /// Resolves the best available onboarding PNG registered in Flutter's
+  /// AssetManifest for [stepNumber] and current [isDark] brightness.
+  static String? resolveAssetPathForStep(
+    int stepNumber, {
+    required bool isDark,
+  }) {
+    final candidates = isDark
+        ? <String>[
+            darkAssetPathForStep(stepNumber),
+            lightAssetPathForStep(stepNumber),
+            legacyAssetPathForStep(stepNumber),
+          ]
+        : <String>[
+            lightAssetPathForStep(stepNumber),
+            legacyAssetPathForStep(stepNumber),
+          ];
+    for (final path in candidates) {
+      if (KarritoAssetRegistry.hasAsset(path)) {
+        return path;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
-    final assetPath = assetPathForStep(stepNumber);
 
     return ValueListenableBuilder<int>(
       valueListenable: KarritoAssetRegistry.revision,
       builder: (context, _, _) {
-        if (!KarritoAssetRegistry.hasAsset(assetPath)) {
+        final assetPath = resolveAssetPathForStep(stepNumber, isDark: isDark);
+        if (assetPath == null) {
           return fallbackIllustration;
         }
         return Container(
@@ -983,6 +1222,94 @@ class _PreviewChipCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CloudSyncFlowIllustration extends StatelessWidget {
+  const _CloudSyncFlowIllustration();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final karritoColors = theme.extension<KarritoColors>()!;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? karritoColors.fieldSurface : colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: karritoColors.border, width: 1),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: karritoColors.accentContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.cloud_done_rounded,
+                  size: 19,
+                  color: karritoColors.accentSoft,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tu cuenta sincronizada',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Listas, pasillos y frecuentes guardados en la nube',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: karritoColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _PreviewChipCard(
+                icon: Icons.devices_rounded,
+                iconBg: karritoColors.completedContainer,
+                iconColor: karritoColors.completed,
+                title: 'Otro celular',
+                subtitle: 'Recuperás todo',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _PreviewChipCard(
+                icon: Icons.sensors_rounded,
+                iconBg: karritoColors.ctaContainer,
+                iconColor: karritoColors.cta,
+                title: 'En vivo',
+                subtitle: 'Código o QR',
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

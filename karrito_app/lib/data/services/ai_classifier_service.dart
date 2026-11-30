@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/monetization_config.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/errors/karrito_error_catalog.dart';
 import '../../domain/services/item_text_parser.dart';
@@ -432,7 +433,11 @@ class SupabaseAiClassifierService implements AiClassifierService {
     try {
       final response = await _client.functions
           .invoke('procesar-lista', body: body)
-          .timeout(const Duration(seconds: 40));
+          .timeout(
+            const Duration(
+              seconds: MonetizationConfig.mediaRequestTimeoutSeconds,
+            ),
+          );
       final payload = _normalizeJsonMap(response.data);
       return ProcesarListaResponse.fromJson(payload);
     } on TimeoutException catch (e) {

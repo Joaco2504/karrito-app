@@ -47,7 +47,12 @@ abstract interface class SyncService {
 /// in unit tests.
 abstract interface class KarritoSyncRemote {
   Future<void> upsertUserProfile(Map<String, dynamic> row);
-  Future<void> updateUserCity(String uid, String city, {String? email});
+  Future<void> updateUserCity(
+    String uid,
+    String city, {
+    String? email,
+    String? displayName,
+  });
   Future<List<Map<String, dynamic>>> fetchShoppingLists(
     String uid, {
     DateTime? updatedSince,
@@ -93,12 +98,20 @@ class _SupabaseSyncRemote implements KarritoSyncRemote {
   }
 
   @override
-  Future<void> updateUserCity(String uid, String city, {String? email}) async {
+  Future<void> updateUserCity(
+    String uid,
+    String city, {
+    String? email,
+    String? displayName,
+  }) async {
+    final trimmedName = displayName?.trim();
     await _client
         .from('users_profile')
         .update(<String, dynamic>{
           'city': city,
           if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+          if (trimmedName != null && trimmedName.isNotEmpty)
+            'display_name': trimmedName,
         })
         .eq('id', uid);
   }
@@ -318,13 +331,17 @@ class SupabaseSyncService implements SyncService {
     required String uid,
     String? email,
     required String city,
+    String? displayName,
   }) {
     final trimmedEmail = email?.trim();
+    final trimmedName = displayName?.trim();
     return <String, dynamic>{
       'id': uid,
       'city': city,
       if (trimmedEmail != null && trimmedEmail.isNotEmpty)
         'email': trimmedEmail,
+      if (trimmedName != null && trimmedName.isNotEmpty)
+        'display_name': trimmedName,
     };
   }
 
@@ -428,7 +445,7 @@ class SupabaseSyncService implements SyncService {
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         client
             .from('users_profile')
-            .select('plan_tier, daily_ai_count, last_ai_date')
+            .select('plan_tier, daily_ai_count, last_ai_date, display_name')
             .eq('id', uid)
             .maybeSingle(),
         client
@@ -480,6 +497,10 @@ class SupabaseSyncService implements SyncService {
       final basicMaxChars = parsePositive('basic_max_ai_chars');
       final proMaxChars = parsePositive('pro_max_ai_chars');
 
+      final localPrefs = await (_db.select(
+        _db.localPreferences,
+      )..where((t) => t.id.equals(1))).getSingleOrNull();
+
       // Sync daily AI usage from Supabase for today's local date (taking the
       // max of local & server counts so multi-device linked accounts stay in sync).
       final todayLocal = ShoppingRepository.formatLocalDate(DateTime.now());
@@ -490,9 +511,6 @@ class SupabaseSyncService implements SyncService {
       int? syncedDailyCount;
       String? syncedDate;
       if (remoteDate == todayLocal && remoteDailyCount >= 0) {
-        final localPrefs = await (_db.select(
-          _db.localPreferences,
-        )..where((t) => t.id.equals(1))).getSingleOrNull();
         final localTodayCount =
             (localPrefs != null && localPrefs.lastAiDate == todayLocal)
             ? localPrefs.dailyAiCount
@@ -502,6 +520,16 @@ class SupabaseSyncService implements SyncService {
             : localTodayCount;
         syncedDate = todayLocal;
       }
+
+      final remoteDisplayName = profileRow?['display_name']?.toString().trim();
+      final localDisplayNameEmpty =
+          localPrefs?.localDisplayName?.trim().isEmpty ?? true;
+      final restoredDisplayName =
+          (localDisplayNameEmpty &&
+              remoteDisplayName != null &&
+              remoteDisplayName.isNotEmpty)
+          ? remoteDisplayName
+          : null;
 
       if (validPlan != null ||
           freeMax != null ||
@@ -513,11 +541,15 @@ class SupabaseSyncService implements SyncService {
           freeMaxChars != null ||
           basicMaxChars != null ||
           proMaxChars != null ||
-          syncedDailyCount != null) {
+          syncedDailyCount != null ||
+          restoredDisplayName != null) {
         await (_db.update(
           _db.localPreferences,
         )..where((t) => t.id.equals(1))).write(
           LocalPreferencesCompanion(
+            localDisplayName: restoredDisplayName != null
+                ? Value<String?>(restoredDisplayName)
+                : const Value.absent(),
             planTier: validPlan != null
                 ? Value(validPlan)
                 : const Value.absent(),
@@ -893,11 +925,17 @@ class SupabaseSyncService implements SyncService {
     )..where((t) => t.id.equals(1))).getSingleOrNull();
     final city = prefs?.city ?? StoreHierarchy.defaultCity;
     final email = _authService.currentEmail;
+    final authName = _authService.currentDisplayName?.trim();
+    final localName = prefs?.localDisplayName?.trim();
+    final effectiveDisplayName = (authName != null && authName.isNotEmpty)
+        ? authName
+        : (localName != null && localName.isNotEmpty ? localName : null);
 
     final payload = buildUserProfileUpsertPayload(
       uid: uid,
       email: email,
       city: city,
+      displayName: effectiveDisplayName,
     );
 
     try {
@@ -906,7 +944,12 @@ class SupabaseSyncService implements SyncService {
       _logPostgrestError('ensureUserProfile.upsert', e);
       // Fallback to UPDATE if the row already exists and INSERT RLS was strict.
       try {
-        await _remote.updateUserCity(uid, city, email: email);
+        await _remote.updateUserCity(
+          uid,
+          city,
+          email: email,
+          displayName: effectiveDisplayName,
+        );
       } on PostgrestException catch (updateErr) {
         _logPostgrestError('ensureUserProfile.updateFallback', updateErr);
         rethrow;

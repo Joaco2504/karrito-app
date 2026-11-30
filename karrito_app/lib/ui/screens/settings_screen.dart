@@ -11,6 +11,7 @@ import '../widgets/karrito_selector_field.dart';
 import '../widgets/profile_avatar_widget.dart';
 import 'guide_faq_screen.dart';
 import 'monthly_expenses_screen.dart';
+import 'onboarding_screen.dart';
 import 'plans_screen.dart';
 import 'support_screen.dart';
 
@@ -56,6 +57,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (deleted && mounted) {
       Navigator.of(context).pop();
     }
+  }
+
+  Future<void> _editLocalDisplayName(String? currentName) async {
+    final updated = await showLocalDisplayNameSheet(
+      context,
+      initialName: currentName,
+      title: AppStrings.localNameEditTitle,
+      subtitle: AppStrings.localNameSheetBody,
+      confirmLabel: AppStrings.saveShortButton,
+    );
+    if (updated == null || updated.trim().length < 2 || !mounted) return;
+    await ref
+        .read(shoppingControllerProvider.notifier)
+        .setLocalDisplayName(updated.trim());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(AppStrings.localNameSavedNotice)),
+    );
   }
 
   @override
@@ -154,14 +173,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         children: [
                                           Text(
                                             account.isAnonymous
-                                                ? AppStrings.guestAccountTitle
+                                                ? ((prefs?.localDisplayName
+                                                              ?.trim()
+                                                              .isNotEmpty ??
+                                                          false)
+                                                      ? prefs!.localDisplayName!
+                                                            .trim()
+                                                      : AppStrings
+                                                            .guestAccountTitle)
                                                 : AppStrings.linkedAccountTitle,
                                             style: theme.textTheme.titleMedium
                                                 ?.copyWith(
                                                   fontWeight: FontWeight.w800,
                                                 ),
                                           ),
-                                          if (account.isAnonymous)
+                                          if (account.isAnonymous) ...[
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
@@ -184,6 +210,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 ),
                                               ),
                                             ),
+                                            InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              onTap: () =>
+                                                  _editLocalDisplayName(
+                                                    prefs?.localDisplayName,
+                                                  ),
+                                              child: Tooltip(
+                                                message: AppStrings
+                                                    .localNameEditTooltip,
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    4,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.edit_outlined,
+                                                    size: 16,
+                                                    color: karritoColors
+                                                        .accentSoft,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                       const SizedBox(height: 2),

@@ -87,12 +87,12 @@ class _RecordingSoundService implements SoundFeedbackService {
 
 void main() {
   test(
-    'Drift schemaVersion 8 defaults sound, vibration, reminders, plan, AI limits, and avatarChoice and persists updates',
+    'Drift schemaVersion 9 defaults sound, vibration, reminders, localDisplayName, plan, AI limits, and avatarChoice and persists updates',
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 8);
+      expect(db.schemaVersion, 9);
 
       final repo = ShoppingRepository(
         db: db,
@@ -105,6 +105,7 @@ void main() {
       expect(initial.remindersEnabled, isFalse);
       expect(initial.avatarChoice, 'avatar_1');
       expect(initial.googlePhotoUrl, isNull);
+      expect(initial.localDisplayName, isNull);
 
       await repo.updatePreferences(
         soundEnabled: false,
@@ -112,6 +113,7 @@ void main() {
         remindersEnabled: true,
         avatarChoice: 'avatar_4',
         googlePhotoUrl: 'https://example.com/photo.jpg',
+        localDisplayName: 'Sofi',
       );
       final updated = await repo.watchPreferences().first;
       expect(updated.soundEnabled, isFalse);
@@ -119,12 +121,14 @@ void main() {
       expect(updated.remindersEnabled, isTrue);
       expect(updated.avatarChoice, 'avatar_4');
       expect(updated.googlePhotoUrl, 'https://example.com/photo.jpg');
+      expect(updated.localDisplayName, 'Sofi');
 
       await repo.updatePreferences(
         soundEnabled: true,
         vibrationEnabled: true,
         remindersEnabled: false,
         clearGooglePhotoUrl: true,
+        clearLocalDisplayName: true,
         avatarChoice: 'avatar_1',
       );
       final restored = await repo.watchPreferences().first;
@@ -132,6 +136,7 @@ void main() {
       expect(restored.vibrationEnabled, isTrue);
       expect(restored.remindersEnabled, isFalse);
       expect(restored.googlePhotoUrl, isNull);
+      expect(restored.localDisplayName, isNull);
       expect(restored.avatarChoice, 'avatar_1');
     },
   );

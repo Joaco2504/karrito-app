@@ -28,9 +28,10 @@ class ShareOptionsSheet {
         final theme = Theme.of(sheetContext);
         final colorScheme = theme.colorScheme;
         final karritoColors = theme.extension<KarritoColors>()!;
+        final bottomInset = karritoBottomSafeInset(sheetContext);
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,9 +234,10 @@ class ProLiveRequiredSheet {
         final theme = Theme.of(sheetContext);
         final karritoColors = theme.extension<KarritoColors>()!;
         final isDark = theme.brightness == Brightness.dark;
+        final bottomInset = karritoBottomSafeInset(sheetContext);
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,8 +439,10 @@ class LiveShareCodeSheet {
               }
             }
 
+            final bottomInset = karritoBottomSafeInset(stateContext);
+
             return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -925,7 +929,7 @@ class _JoinSharedListSheetState extends State<JoinSharedListSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = karritoBottomSafeInset(context);
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),

@@ -132,7 +132,12 @@ class _FakeSyncRemote implements KarritoSyncRemote {
   }
 
   @override
-  Future<void> updateUserCity(String uid, String city, {String? email}) async {
+  Future<void> updateUserCity(
+    String uid,
+    String city, {
+    String? email,
+    String? displayName,
+  }) async {
     callOrder.add('users_profile_update_fallback');
     cityUpdatedFallback = true;
   }

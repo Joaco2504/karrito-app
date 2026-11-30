@@ -27,6 +27,14 @@ class StoreVisuals {
         color: Color(0xFF06B6D4),
       );
     }
+    if (key.contains('panad') ||
+        key.contains('panific') ||
+        key.contains('confiter')) {
+      return const CategoryVisual(
+        icon: Icons.bakery_dining_rounded,
+        color: Color(0xFFD97706),
+      );
+    }
     if (key.contains('ferret') || key.contains('corral')) {
       return const CategoryVisual(
         icon: Icons.handyman_rounded,
@@ -113,6 +121,36 @@ class StoreVisuals {
       return const CategoryVisual(
         icon: Icons.kitchen_rounded,
         color: Color(0xFF8B5CF6),
+      );
+    }
+    if (key.contains('panific')) {
+      return const CategoryVisual(
+        icon: Icons.bakery_dining_rounded,
+        color: Color(0xFFD97706),
+      );
+    }
+    if (key.contains('factur') || key.contains('medialuna')) {
+      return const CategoryVisual(
+        icon: Icons.breakfast_dining_rounded,
+        color: Color(0xFFEA580C),
+      );
+    }
+    if (key.contains('pastel') || key.contains('torta')) {
+      return const CategoryVisual(
+        icon: Icons.cake_rounded,
+        color: Color(0xFFDB2777),
+      );
+    }
+    if (key.contains('prepizza') || key.contains('tapa')) {
+      return const CategoryVisual(
+        icon: Icons.local_pizza_rounded,
+        color: Color(0xFFDC2626),
+      );
+    }
+    if (key.contains('rallado') || key.contains('grisin')) {
+      return const CategoryVisual(
+        icon: Icons.grain_rounded,
+        color: Color(0xFFB45309),
       );
     }
     if (key.contains('panad')) {

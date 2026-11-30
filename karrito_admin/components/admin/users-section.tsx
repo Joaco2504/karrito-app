@@ -287,8 +287,11 @@ export function UsersSection({
       }
       if (query) {
         const emailMatch = (user.email ?? "").toLowerCase().includes(query);
+        const nameMatch = (user.display_name ?? "")
+          .toLowerCase()
+          .includes(query);
         const idMatch = user.id.toLowerCase().includes(query);
-        return emailMatch || idMatch;
+        return emailMatch || nameMatch || idMatch;
       }
       return true;
     });
@@ -336,7 +339,7 @@ export function UsersSection({
       prev.map((item) => (item.id === user.id ? result.data! : item)),
     );
     toast.success(
-      `Plan cambiado a ${PLAN_TIERS[nextPlan].shortLabel} para ${user.email ?? "cuenta anónima"}.`,
+      `Plan cambiado a ${PLAN_TIERS[nextPlan].shortLabel} para ${user.email ?? user.display_name?.trim() ?? "cuenta anónima"}.`,
     );
     onDataChanged();
   };
@@ -471,7 +474,7 @@ export function UsersSection({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field>
               <FieldLabel htmlFor="users-search">
-                Buscar por correo o UUID
+                Buscar por correo, nombre o UUID
               </FieldLabel>
               <Input
                 id="users-search"
@@ -490,7 +493,7 @@ export function UsersSection({
                     );
                   }
                 }}
-                placeholder="Ej: nombre@gmail.com o 67056666..."
+                placeholder="Ej: Sofi, nombre@gmail.com o 67056666..."
               />
             </Field>
 
@@ -691,13 +694,29 @@ export function UsersSection({
                                 <span className="font-medium text-foreground">
                                   {user.email}
                                 </span>
+                                {user.display_name?.trim() && (
+                                  <span className="text-xs text-muted-foreground">
+                                    ({user.display_name.trim()})
+                                  </span>
+                                )}
                               </>
                             ) : (
                               <>
                                 <Badge variant="secondary">Anónimo</Badge>
-                                <span className="text-xs text-muted-foreground">
-                                  Sin vincular con Google
-                                </span>
+                                {user.display_name?.trim() ? (
+                                  <>
+                                    <span className="font-medium text-foreground">
+                                      {user.display_name.trim()}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                      (local)
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">
+                                    Sin vincular con Google
+                                  </span>
+                                )}
                               </>
                             )}
                             {isOwnAdmin && (

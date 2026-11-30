@@ -37,7 +37,7 @@ const MAX_BUSINESS_NAME_LENGTH = 120;
 const PAGE_SIZE = 50;
 
 const USER_PROFILE_COLUMNS =
-  "id, email, plan_tier, city, daily_ai_count, last_ai_date, fcm_token, is_banned, created_at, updated_at";
+  "id, email, display_name, plan_tier, city, daily_ai_count, last_ai_date, fcm_token, is_banned, created_at, updated_at";
 const LOCAL_ADS_COLUMNS =
   "id, business_name, city, tier, banner_url, interstitial_url, action_url, impressions, clicks, expires_at, is_active, created_at";
 
@@ -676,7 +676,9 @@ export async function fetchUsersPageAction(params: {
       // Escape PostgREST filter delimiters so user input cannot alter filter logic.
       const escaped = search.replace(/[%_,()]/g, "");
       if (escaped) {
-        query = query.ilike("email", `%${escaped}%`);
+        query = query.or(
+          `email.ilike.%${escaped}%,display_name.ilike.%${escaped}%`,
+        );
       }
     }
   }

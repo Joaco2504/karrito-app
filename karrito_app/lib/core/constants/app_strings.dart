@@ -14,22 +14,30 @@ class AppStrings {
   static const String onboardingSubtitle =
       'Elegí tu localidad para empezar. Después podés cambiarla en Ajustes.';
   static const String cityLabel = 'Localidad';
-  static const String onboardingCard1Title = 'Volcá todo mezclado';
+  static const String onboardingCard1Title =
+      'Armá tu lista ordenada por comercio y pasillo';
   static const String onboardingCard1Body =
-      'Escribí, pegá de WhatsApp o dictá lo que necesitás en un renglón, aunque juntes comida, remedios y tornillos.';
+      'Escribí, pegá de WhatsApp o dictá todo mezclado aunque juntes comida, panadería, limpieza y ferretería. Karrito separa cada producto en su rubro y su pasillo.';
   static const String onboardingCard1Example =
-      '2 kg de papa, leche, 10 tornillos, ibuprofeno';
-  static const String onboardingCard2Title = 'Separá por comercio y pasillo';
+      '2 kg de papa, pan, lavandina y tornillos -> ordenados por comercio';
+  static const String onboardingCard2Title =
+      'Tachá productos llevando el total, incluso sin señal';
   static const String onboardingCard2Body =
-      'Karrito agrupa cada producto en su rubro, lo ordena según las góndolas reales y funciona en el súper incluso sin señal.';
+      'Marcá lo que ya pusiste en el changuito, anotá precios para seguir tu total por comercio y usá la lista en el súper aunque se corte internet.';
   static const String onboardingCard2Example =
-      'Supermercado: Verdulería y Lácteos  ·  Funciona sin conexión';
+      'Funciona sin conexión  ·  Total por comercio y del carrito';
   static const String onboardingCard3Title =
-      'Convertí recetas en paquetes reales';
+      'Convertí recetas en ingredientes de compra';
   static const String onboardingCard3Body =
-      'Cargá el nombre de una comida o subí una foto: Karrito pasa 100 g de azúcar a 1 kg y anota cuánto pide la receta para no comprar de más.';
+      'Escribí el nombre de una comida, pegá una receta o subí una foto: Karrito pasa cantidades chicas a paquetes reales del súper y anota cuánto lleva el plato.';
   static const String onboardingCard3Example =
       '100 g de azúcar -> 1 kg en Almacén (100 g para el flan)';
+  static const String onboardingCard4Title =
+      'Sincronizá tus listas con una cuenta de Google';
+  static const String onboardingCard4Body =
+      'Vinculá tu cuenta para guardar tus listas, pasillos y frecuentes en la nube, usarlos en otro celular o compartir listas en vivo.';
+  static const String onboardingCard4Example =
+      'Respaldo en la nube  ·  Otro celular o compras en vivo';
   static const String onboardingNextButton = 'Siguiente';
   static const String onboardingBackButton = 'Anterior';
   static const String onboardingSkipButton = 'Saltar';
@@ -38,7 +46,18 @@ class AppStrings {
       'Ingresar con mi cuenta de Google';
   static const String saveGuideButton = 'Volver a la app';
   static const String onboardingFooterNote =
-      'Podés entrar directo como invitado o sincronizar tus listas con Google.';
+      'Podés entrar con un nombre local o sincronizar tus listas con Google.';
+  static const String localNameSheetTitle = '¿Cómo te llamás?';
+  static const String localNameSheetBody =
+      'Elegí un nombre o apodo para identificar tu cuenta en este teléfono. Si querés, después podés vincular tu cuenta de Google.';
+  static const String localNameLabel = 'Nombre o apodo';
+  static const String localNameHint = 'Ej: Sofi, Lucas o Casa';
+  static const String localNameMinLengthError =
+      'Escribí un nombre o apodo de al menos 2 caracteres.';
+  static const String localNameContinueButton = 'Continuar';
+  static const String localNameEditTitle = 'Cambiar nombre o apodo';
+  static const String localNameEditTooltip = 'Editar nombre local';
+  static const String localNameSavedNotice = 'Guardamos tu nombre.';
 
   // Main shopping screen
   static const String listSelectorTooltip = 'Elegir lista';
@@ -295,6 +314,8 @@ class AppStrings {
   // Errors & feedback
   static const String emptyInputError =
       'Escribí al menos un producto arriba para poder agregarlo a la lista.';
+  static const String noProductsDetectedError =
+      'No encontramos productos para agregar en ese texto. Probá escribiendo artículos de compra, como "2 kg de papa, leche y pan".';
   static const String invalidItemNameError =
       'El nombre del producto no puede quedar vacío. Escribí cómo querés llamarlo.';
   static const String invalidListNameError =
@@ -501,7 +522,7 @@ class AppStrings {
     (
       question: '¿Tiene costo usar la aplicación?',
       answer:
-          'Karrito es gratuita con anuncios y hasta 3 listas activas. El Plan Básico (\$ 2 USD por mes) saca toda la publicidad y amplía a 10 listas; el Plan Pro (\$ 3 USD por mes) suma listas ilimitadas, dictado por voz, escaneo de fotos y recetas, calculadora de carrito y listas en vivo.',
+          'Karrito tiene un Plan Gratis con avisos publicitarios y hasta 3 listas activas. El Plan Básico (\$ 2 USD por mes) quita toda la publicidad y amplía las listas activas y los armados diarios; el Plan Pro (\$ 3 USD por mes) suma más capacidad diaria, dictado por voz, escaneo de fotos y recetas, calculadora de changuito y listas en vivo.',
     ),
   ];
 
@@ -576,7 +597,9 @@ class AppStrings {
       count == 1 ? 'Agregar 1 ingrediente' : 'Agregar $count ingredientes';
   static const String importRecipeBackToEdit = 'Cambiar receta';
   static const String recipeNoItemsDetectedError =
-      'No detectamos ingredientes claros en esa receta. Probá escribir el nombre del plato o sacar una foto con mejor luz.';
+      'No pudimos sacar ingredientes de ese texto. Probá pegando una receta con alimentos y cantidades.';
+  static const String recipePhotoNoItemsDetectedError =
+      'No pudimos sacar ingredientes de esa imagen. Probá con una foto más nítida o escribiendo los ingredientes.';
   static const String recipeEmptyError =
       'Escribí el nombre de una comida o subí una foto de la receta para extraer los ingredientes.';
 

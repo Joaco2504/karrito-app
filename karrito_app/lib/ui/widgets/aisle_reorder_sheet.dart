@@ -81,11 +81,12 @@ class _AisleReorderSheetState extends State<AisleReorderSheet> {
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
+    final bottomInset = karritoBottomSafeInset(context);
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
+        padding: EdgeInsets.fromLTRB(16, 2, 16, 20 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

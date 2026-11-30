@@ -443,7 +443,7 @@ void main() {
       expect(find.text('Andalgalá'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
 
-      // Step through onboarding cards via arrow button.
+      // Step through all 4 onboarding cards via arrow button.
       await tester.tap(find.byTooltip(AppStrings.onboardingNextButton));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.onboardingCard2Title), findsOneWidget);
@@ -452,6 +452,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.onboardingCard3Title), findsOneWidget);
 
+      await tester.tap(find.byTooltip(AppStrings.onboardingNextButton));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.onboardingCard4Title), findsOneWidget);
+
       // Select Belén via modal bottom sheet before entering app.
       await tester.tap(find.text('Andalgalá'));
       await tester.pumpAndSettle();
@@ -459,6 +463,31 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text(AppStrings.startShoppingButton));
+      await tester.pumpAndSettle();
+
+      // Continuing without Google requires a local name/nickname (>= 2 chars).
+      expect(find.text(AppStrings.localNameSheetTitle), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding_local_name_field')),
+        'A',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('onboarding_local_name_confirm_button'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.localNameMinLengthError), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding_local_name_field')),
+        'Sofi',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('onboarding_local_name_confirm_button'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Top-left shows Karrito brand logo (custom PNG or fallback), top-right has circular avatar.
@@ -478,6 +507,7 @@ void main() {
       )..where((t) => t.id.equals(1))).getSingle();
       expect(prefsAfterToggle.themeMode, 'dark');
       expect(prefsAfterToggle.onboardingCompleted, isTrue);
+      expect(prefsAfterToggle.localDisplayName, 'Sofi');
 
       // Add mixed items via smart input bar & verify discreet AI usage indicator decrements.
       expect(find.text(AppStrings.aiUsageAvailableLabel(3, 3)), findsOneWidget);
@@ -529,7 +559,11 @@ void main() {
 
       await tester.tap(find.text('Supermercado').last);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Bazar y Hogar'));
+      await tester.scrollUntilVisible(
+        find.text('Bazar y Hogar'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bazar y Hogar'));
       await tester.pumpAndSettle();
@@ -1038,8 +1072,18 @@ void main() {
         const Color(0xFF531CB3),
       );
 
-      // Enter app and upgrade local preference tier to Pro.
+      // Enter app with local nickname and upgrade local preference tier to Pro.
       await tester.tap(find.text(AppStrings.startShoppingButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding_local_name_field')),
+        'Lucas',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('onboarding_local_name_confirm_button'),
+        ),
+      );
       await tester.pumpAndSettle();
       await (db.update(db.localPreferences)..where((t) => t.id.equals(1)))
           .write(const LocalPreferencesCompanion(planTier: Value('pro_3usd')));
