@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/config/monetization_config.dart';
@@ -17,6 +18,49 @@ import '../../data/services/share_service.dart';
 import '../../domain/services/currency_formatter.dart';
 import 'karrito_bounce_button.dart';
 import 'karrito_selector_field.dart';
+
+/// Muestra un aviso breve y claro cuando el permiso de cámara o galería quedó
+/// denegado de forma permanente en Android/iOS, con botón directo para abrir
+/// los ajustes de la aplicación. No incluye códigos técnicos `KRT-*` ni envía
+/// reportes automáticos a Discord.
+Future<void> showMediaPermissionSettingsDialog(
+  BuildContext context, {
+  required ImageSource source,
+  Future<bool> Function()? onOpenSettings,
+}) async {
+  final isGallery = source == ImageSource.gallery;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(
+        isGallery
+            ? AppStrings.galleryPermissionTitle
+            : AppStrings.cameraPermissionTitle,
+      ),
+      content: Text(
+        isGallery
+            ? AppStrings.galleryPermissionBody
+            : AppStrings.cameraPermissionBody,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text(AppStrings.notNowButton),
+        ),
+        FilledButton(
+          onPressed: () async {
+            Navigator.of(dialogContext).pop();
+            final opener =
+                onOpenSettings ??
+                KarritoMediaCaptureService.openAppPermissionSettings;
+            await opener();
+          },
+          child: const Text(AppStrings.openAppSettingsButton),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Clean vector chef-hat (toque) icon used on the wide "Recetas" bar and
 /// inside the recipe importer sheet.
@@ -648,6 +692,34 @@ class _ImportRecipeSheetState extends State<ImportRecipeSheet> {
     EncodedImagePayload? payload;
     try {
       payload = await widget.mediaService.pickAndCompressImage(source);
+    } on MediaPermissionDeniedException catch (e) {
+      if (e.isPermanentlyDenied && mounted) {
+        await showMediaPermissionSettingsDialog(context, source: e.source);
+      }
+      return;
+    } on PlatformException catch (e, stack) {
+      if (KarritoMediaCaptureService.isPermissionDeniedPlatformException(e)) {
+        if (KarritoMediaCaptureService.isPermissionRestrictedPlatformException(
+              e,
+            ) &&
+            mounted) {
+          await showMediaPermissionSettingsDialog(context, source: source);
+        }
+        return;
+      }
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.photo,
+        action: 'recipePhotoPick',
+        explicitCode: KarritoErrorCatalog.lst03,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        setState(
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
+        );
+      }
+      return;
     } on MediaGuardException catch (e, stack) {
       final resolved = ErrorReporterService.instance.recordAndReport(
         e,

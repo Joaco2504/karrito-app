@@ -67,7 +67,12 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
           },
         ),
       );
-      unawaited(ad.load());
+      unawaited(
+        ad.load().catchError((Object e) {
+          ad.dispose();
+          debugPrint('Karrito AdMob banner unavailable: $e');
+        }),
+      );
     } catch (e) {
       debugPrint('Karrito AdMob banner unavailable: $e');
     }
@@ -180,7 +185,7 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
     // Fallback: Google AdMob banner (for Free tier when no local ad matches city).
     _ensureAdMobBannerLoaded();
     if (!_adMobLoaded || _adMobBanner == null) {
-      return const SizedBox.shrink();
+      return const SafeArea(top: false, child: SizedBox.shrink());
     }
 
     return SafeArea(

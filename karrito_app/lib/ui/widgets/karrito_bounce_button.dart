@@ -22,7 +22,16 @@ class KarritoBounceButton extends StatefulWidget {
 class _KarritoBounceButtonState extends State<KarritoBounceButton> {
   bool _isPressed = false;
 
+  @override
+  void didUpdateWidget(covariant KarritoBounceButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _isPressed) {
+      _isPressed = false;
+    }
+  }
+
   void _setPressed(bool value) {
+    if (!mounted) return;
     if (!widget.enabled && value) return;
     if (_isPressed == value) return;
     setState(() => _isPressed = value);

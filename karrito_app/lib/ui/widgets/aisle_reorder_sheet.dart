@@ -106,17 +106,10 @@ class _AisleReorderSheetState extends State<AisleReorderSheet> {
                     color: karritoColors.cta,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Comercio:',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: karritoColors.textSecondary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       widget.storeCategory,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w800,
@@ -124,17 +117,20 @@ class _AisleReorderSheetState extends State<AisleReorderSheet> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
                   TextButton.icon(
                     onPressed: _resetToDefaultOrder,
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 15),
                     label: const Text(
                       AppStrings.reorderResetButton,
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -240,145 +236,154 @@ class _AisleReorderSheetState extends State<AisleReorderSheet> {
                   return Padding(
                     key: ValueKey<String>('reorder::$aisle'),
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: ReorderableDragStartListener(
-                      index: index,
-                      child: Opacity(
-                        opacity: hasItems || widget.aisleItemPreviews.isEmpty
-                            ? 1.0
-                            : 0.78,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 64),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
+                    child: Opacity(
+                      opacity: hasItems || widget.aisleItemPreviews.isEmpty
+                          ? 1.0
+                          : 0.78,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 64),
+                        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                        decoration: BoxDecoration(
+                          color: karritoColors.fieldSurface,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: karritoColors.border,
+                            width: 1,
                           ),
-                          decoration: BoxDecoration(
-                            color: karritoColors.fieldSurface,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: karritoColors.border,
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: visual.color.withValues(
-                                    alpha: isDark ? 0.22 : 0.16,
-                                  ),
-                                  shape: BoxShape.circle,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: visual.color.withValues(
+                                  alpha: isDark ? 0.22 : 0.16,
                                 ),
-                                child: Center(
-                                  child: KarritoAssetIcon.aisle(
-                                    aisle,
-                                    size: 20,
-                                    color: visual.color,
-                                  ),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: KarritoAssetIcon.aisle(
+                                  aisle,
+                                  size: 20,
+                                  color: visual.color,
                                 ),
                               ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          '#${index + 1}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                            color: index == 0
-                                                ? karritoColors.completed
-                                                : karritoColors.accentSoft,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            aisle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyLarge
-                                                ?.copyWith(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: colorScheme.onSurface,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (widget
-                                        .aisleItemPreviews
-                                        .isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: hasItems
-                                                  ? karritoColors.lime
-                                                  : colorScheme.surface,
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                            child: Text(
-                                              hasItems
-                                                  ? AppStrings.reorderInListBadge(
-                                                      previews.length,
-                                                    )
-                                                  : AppStrings
-                                                        .reorderNoItemsBadge,
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: hasItems
-                                                    ? karritoColors.onLime
-                                                    : karritoColors
-                                                          .textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                          if (hasItems) ...[
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                previewText,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: karritoColors
-                                                          .textSecondary,
-                                                      fontSize: 12,
-                                                    ),
-                                              ),
-                                            ),
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '#${index + 1}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
                                           ],
-                                        ],
+                                          color: index == 0
+                                              ? karritoColors.completed
+                                              : karritoColors.accentSoft,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          aisle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                                color: colorScheme.onSurface,
+                                              ),
+                                        ),
                                       ),
                                     ],
+                                  ),
+                                  if (widget.aisleItemPreviews.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: hasItems
+                                                ? karritoColors.lime
+                                                : colorScheme.surface,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            hasItems
+                                                ? AppStrings.reorderInListBadge(
+                                                    previews.length,
+                                                  )
+                                                : AppStrings
+                                                      .reorderNoItemsBadge,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: hasItems
+                                                  ? karritoColors.onLime
+                                                  : karritoColors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                        if (hasItems) ...[
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              previewText,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: karritoColors
+                                                        .textSecondary,
+                                                    fontSize: 12,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ],
+                                ],
+                              ),
+                            ),
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: Semantics(
+                                label: 'Arrastrar para reordenar $aisle',
+                                child: SizedBox(
+                                  key: ValueKey<String>(
+                                    'aisle_drag_handle::$aisle',
+                                  ),
+                                  width: 48,
+                                  height: 48,
+                                  child: ColoredBox(
+                                    color: Colors.transparent,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.drag_indicator_rounded,
+                                        color: karritoColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.drag_indicator_rounded,
-                                color: karritoColors.textSecondary,
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

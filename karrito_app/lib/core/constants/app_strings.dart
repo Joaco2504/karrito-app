@@ -573,6 +573,14 @@ class AppStrings {
       'Elegir captura de WhatsApp o galería';
   static const String scanGallerySubtitle =
       'Seleccioná una captura de pantalla o foto guardada.';
+  static const String cameraPermissionTitle = 'Permiso de cámara desactivado';
+  static const String cameraPermissionBody =
+      'Para sacar fotos de tus listas o recetas, habilitá el permiso de cámara desde los ajustes de la aplicación.';
+  static const String galleryPermissionTitle = 'Permiso de galería desactivado';
+  static const String galleryPermissionBody =
+      'Para elegir capturas o fotos guardadas, habilitá el permiso de fotos desde los ajustes de la aplicación.';
+  static const String openAppSettingsButton = 'Abrir ajustes';
+  static const String notNowButton = 'Ahora no';
   static const String proMediaOfflineError =
       'Necesitás conexión a internet para procesar audios, fotos o recetas automáticamente. Probá de nuevo cuando vuelva la señal.';
   static const String importRecipeButton = 'Recetas';

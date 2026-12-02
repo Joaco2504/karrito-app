@@ -168,12 +168,16 @@ final maxActiveListsForPlanProvider = Provider<int>((ref) {
 });
 
 final activeBannerDecisionProvider = Provider<AdCascadeDecision>((ref) {
-  final prefs = ref.watch(preferencesProvider).value;
+  final prefsAsync = ref.watch(preferencesProvider);
+  final prefs = prefsAsync.value;
+  if (prefs == null) {
+    return const AdCascadeDecision.none();
+  }
   final ads = ref.watch(cachedAdsProvider).value ?? const <CachedAdEntity>[];
   return AdsCascadeSelector.resolveBanner(
     cachedAds: ads,
-    userCity: prefs?.city ?? StoreHierarchy.defaultCity,
-    planTier: prefs?.planTier ?? KarritoPlanTier.free,
+    userCity: prefs.city,
+    planTier: prefs.planTier,
   );
 });
 

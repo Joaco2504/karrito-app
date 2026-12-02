@@ -44,6 +44,15 @@ void main() {
     }
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    if (ErrorReporterService.isIgnorableBackgroundAuthNetworkError(
+      error,
+      stack,
+    )) {
+      debugPrint(
+        'Karrito ignored background auth refresh network error: $error',
+      );
+      return true;
+    }
     debugPrint('Karrito unhandled async error: $error');
     try {
       ErrorReporterService.instance.recordAndReport(

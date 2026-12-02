@@ -1,13 +1,22 @@
 package com.karrito.karrito_app
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val PERMISSION_PREFS_NAME = "karrito_permission_prefs"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.karrito.app/diagnostics")
@@ -15,9 +24,79 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getAppSigningSha1" -> result.success(readAppSigningSha1())
                     "getDeviceInfo" -> result.success(readDeviceInfo())
+                    "checkMediaPermissionPermanentlyDenied" -> {
+                        val source = call.argument<String>("source") ?: "camera"
+                        result.success(isMediaPermissionPermanentlyDenied(source))
+                    }
+                    "clearMediaPermissionDeniedFlag" -> {
+                        val source = call.argument<String>("source") ?: "camera"
+                        clearMediaPermissionDeniedFlag(source)
+                        result.success(true)
+                    }
+                    "openAppSettings" -> result.success(openAppSettings())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun resolveMediaPermission(source: String): Pair<String, String> {
+        return if (source == "gallery") {
+            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Manifest.permission.READ_MEDIA_IMAGES
+            } else {
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+            permission to "gallery_denied_once"
+        } else {
+            Manifest.permission.CAMERA to "camera_denied_once"
+        }
+    }
+
+    private fun isMediaPermissionPermanentlyDenied(source: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return false
+        }
+        val (permission, prefKey) = resolveMediaPermission(source)
+        val prefs = getSharedPreferences(PERMISSION_PREFS_NAME, Context.MODE_PRIVATE)
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean(prefKey, false).apply()
+            return false
+        }
+        val showRationale = shouldShowRequestPermissionRationale(permission)
+        if (showRationale) {
+            // User denied once; Android will still show the native prompt next time.
+            prefs.edit().putBoolean(prefKey, true).apply()
+            return false
+        }
+        val wasDeniedBefore = prefs.getBoolean(prefKey, false)
+        if (!wasDeniedBefore) {
+            // First denial or user tapped Back on the initial dialog: cancel silently
+            // and mark that the permission prompt was already declined once.
+            prefs.edit().putBoolean(prefKey, true).apply()
+            return false
+        }
+        return true
+    }
+
+    private fun clearMediaPermissionDeniedFlag(source: String) {
+        val (_, prefKey) = resolveMediaPermission(source)
+        val prefs = getSharedPreferences(PERMISSION_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(prefKey, false).apply()
+    }
+
+    private fun openAppSettings(): Boolean {
+        return try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     @Suppress("DEPRECATION")

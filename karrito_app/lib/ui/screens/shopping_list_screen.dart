@@ -34,6 +34,38 @@ import 'monthly_expenses_screen.dart';
 import 'plans_screen.dart';
 import 'settings_screen.dart';
 
+/// Ordena los pasillos dentro de un comercio poniendo primero los pasillos con
+/// al menos un producto sin marcar (respetando el orden personalizado guardado
+/// en [aisleOrderMap]) y enviando al final del comercio los pasillos donde
+/// todos sus productos ya fueron tachados como comprados.
+///
+/// Si se desmarca un producto de un pasillo completado, este vuelve
+/// automáticamente a su posición original según [aisleOrderMap].
+List<String> sortAislesForStore({
+  required String? storeCategory,
+  required Map<String, List<ShoppingItemEntity>> itemsByAisle,
+  required Map<(String, String), int> aisleOrderMap,
+}) {
+  if (storeCategory == null || itemsByAisle.isEmpty) {
+    return const <String>[];
+  }
+  final aisles = itemsByAisle.keys.toList();
+  aisles.sort((a, b) {
+    final itemsA = itemsByAisle[a] ?? const <ShoppingItemEntity>[];
+    final itemsB = itemsByAisle[b] ?? const <ShoppingItemEntity>[];
+    final completedA = itemsA.isNotEmpty && itemsA.every((i) => i.isChecked);
+    final completedB = itemsB.isNotEmpty && itemsB.every((i) => i.isChecked);
+    if (completedA != completedB) {
+      return completedA ? 1 : -1;
+    }
+    final orderA = aisleOrderMap[(storeCategory, a)] ?? 500;
+    final orderB = aisleOrderMap[(storeCategory, b)] ?? 500;
+    if (orderA != orderB) return orderA.compareTo(orderB);
+    return a.compareTo(b);
+  });
+  return aisles;
+}
+
 class ShoppingListScreen extends ConsumerStatefulWidget {
   const ShoppingListScreen({super.key});
 
@@ -111,6 +143,31 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       await ref
           .read(shoppingControllerProvider.notifier)
           .addItemsFromImagePayload(payload);
+    } on MediaPermissionDeniedException catch (e) {
+      if (e.isPermanentlyDenied && mounted) {
+        await showMediaPermissionSettingsDialog(context, source: e.source);
+      }
+    } on PlatformException catch (e, stack) {
+      if (KarritoMediaCaptureService.isPermissionDeniedPlatformException(e)) {
+        if (KarritoMediaCaptureService.isPermissionRestrictedPlatformException(
+              e,
+            ) &&
+            mounted) {
+          await showMediaPermissionSettingsDialog(context, source: source);
+        }
+        return;
+      }
+      if (mounted) {
+        ref
+            .read(shoppingControllerProvider.notifier)
+            .reportMediaError(
+              e,
+              context: KarritoErrorContext.photo,
+              action: 'pickAndCompressImage',
+              explicitCode: KarritoErrorCatalog.lst03,
+              stackTrace: stack,
+            );
+      }
     } on MediaGuardException catch (e, stack) {
       if (mounted) {
         ref
@@ -438,6 +495,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final pendingAiCount =
         ref.watch(activeListPendingAiCountProvider).value ?? 0;
     final aiUsage = ref.watch(aiUsageSnapshotProvider);
+    final bannerDecision = ref.watch(activeBannerDecisionProvider);
+    final hasBottomAdSlot = bannerDecision.source != AdSlotSource.none;
 
     final keepScreenOn = prefs?.keepScreenOn ?? true;
     final avatarChoice = prefs?.avatarChoice ?? KarritoAvatars.defaultChoice;
@@ -487,13 +546,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
           .add(item);
     }
 
-    final sortedAisles = itemsByAisle.keys.toList()
-      ..sort((a, b) {
-        final orderA = aisleOrderMap[(effectiveStore!, a)] ?? 500;
-        final orderB = aisleOrderMap[(effectiveStore, b)] ?? 500;
-        if (orderA != orderB) return orderA.compareTo(orderB);
-        return a.compareTo(b);
-      });
+    final sortedAisles = sortAislesForStore(
+      storeCategory: effectiveStore,
+      itemsByAisle: itemsByAisle,
+      aisleOrderMap: aisleOrderMap,
+    );
 
     final activeStorePendingCount = activeStoreItems
         .where((i) => !i.isChecked)
@@ -1793,9 +1850,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         4,
                         16,
                         28 +
-                            (isPro
+                            (isPro || hasBottomAdSlot
                                 ? 0
-                                : MediaQuery.viewPaddingOf(context).bottom),
+                                : karritoBottomSafeInset(context)),
                       ),
                       sliver: SliverList.builder(
                         itemCount: sortedAisles.length,
@@ -1856,7 +1913,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: const KarritoAdsBannerBar(),
+      bottomNavigationBar: hasBottomAdSlot ? const KarritoAdsBannerBar() : null,
     );
   }
 }
@@ -1877,106 +1934,114 @@ class _ProCartSummaryBar extends StatelessWidget {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
     final isDark = theme.brightness == Brightness.dark;
-    final bottomNavInset = MediaQuery.viewPaddingOf(context).bottom;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final fallbackSystemNavBottom = viewInsetsBottom > 0
+        ? 0.0
+        : MediaQuery.viewPaddingOf(context).bottom;
 
-    return Container(
-      margin: EdgeInsets.fromLTRB(16, 4, 16, 10 + bottomNavInset),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? karritoColors.aisleCardSurface
-            : theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: karritoColors.accent.withValues(alpha: 0.35),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: karritoColors.shadowTint,
-            blurRadius: 16,
-            offset: const Offset(0, -2),
+    return SafeArea(
+      top: false,
+      minimum: EdgeInsets.only(bottom: fallbackSystemNavBottom),
+      child: Container(
+        key: const ValueKey<String>('pro_cart_summary_bar'),
+        margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: isDark
+              ? karritoColors.aisleCardSurface
+              : theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: karritoColors.accent.withValues(alpha: 0.35),
+            width: 1,
           ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.cartStoreSubtotalLabel,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: karritoColors.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      CurrencyFormatter.formatArs(summary.storeAmount),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(width: 1, height: 28, color: karritoColors.border),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.cartTotalLabel,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: karritoColors.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      CurrencyFormatter.formatArs(summary.totalAmount),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: karritoColors.accentSoft,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: AppStrings.cartMonthlyHistoryButton,
-                onPressed: onOpenHistory,
-                style: IconButton.styleFrom(
-                  backgroundColor: karritoColors.accentContainer,
-                  foregroundColor: karritoColors.accentSoft,
-                ),
-                icon: const Icon(Icons.bar_chart_rounded, size: 20),
-              ),
-            ],
-          ),
-          if (summary.hasAnyPrice) ...[
-            const SizedBox(height: 8),
-            KarritoBounceButton(
-              child: FilledButton.icon(
-                onPressed: onSaveTrip,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(42),
-                  backgroundColor: karritoColors.cta,
-                  foregroundColor: karritoColors.onCta,
-                ),
-                icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                label: const Text(AppStrings.cartCloseAndSaveButton),
-              ),
+          boxShadow: [
+            BoxShadow(
+              color: karritoColors.shadowTint,
+              blurRadius: 16,
+              offset: const Offset(0, -2),
             ),
           ],
-        ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.cartStoreSubtotalLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: karritoColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.formatArs(summary.storeAmount),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(width: 1, height: 28, color: karritoColors.border),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.cartTotalLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: karritoColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.formatArs(summary.totalAmount),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: karritoColors.accentSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: AppStrings.cartMonthlyHistoryButton,
+                  onPressed: onOpenHistory,
+                  style: IconButton.styleFrom(
+                    backgroundColor: karritoColors.accentContainer,
+                    foregroundColor: karritoColors.accentSoft,
+                  ),
+                  icon: const Icon(Icons.bar_chart_rounded, size: 20),
+                ),
+              ],
+            ),
+            if (summary.hasAnyPrice) ...[
+              const SizedBox(height: 8),
+              KarritoBounceButton(
+                child: FilledButton.icon(
+                  onPressed: onSaveTrip,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(42),
+                    backgroundColor: karritoColors.cta,
+                    foregroundColor: karritoColors.onCta,
+                  ),
+                  icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                  label: const Text(AppStrings.cartCloseAndSaveButton),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

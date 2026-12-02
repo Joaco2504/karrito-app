@@ -99,11 +99,70 @@ class ErrorReporterService {
   /// `PlatformDispatcher.instance.onError`) y el provider por defecto.
   static final ErrorReporterService instance = ErrorReporterService();
 
-  static const String fallbackAppVersion = '1.0.0+6';
+  static const String fallbackAppVersion = '1.0.0+8';
   static const String _historyFileName = 'karrito_error_history.json';
   static const MethodChannel _diagnosticsChannel = MethodChannel(
     'com.karrito.app/diagnostics',
   );
+
+  /// Devuelve `true` cuando un error asíncrono en segundo plano corresponde a
+  /// una falla de red o timeout al renovar tokens de Supabase
+  /// (`/auth/v1/token` / `refresh_token`) por pérdida de señal. Estos eventos
+  /// son esperables en modo offline-first y no deben disparar alertas
+  /// `KRT-SYS-99` a Discord.
+  static bool isIgnorableBackgroundAuthNetworkError(
+    Object error, [
+    StackTrace? stackTrace,
+  ]) {
+    final lowerError = error.toString().toLowerCase();
+    final lowerType = error.runtimeType.toString().toLowerCase();
+    final lowerStack = (stackTrace?.toString() ?? '').toLowerCase();
+
+    final isNetworkOrTimeout =
+        error is SocketException ||
+        error is TimeoutException ||
+        lowerType.contains('clientexception') ||
+        lowerType.contains('socketexception') ||
+        lowerType.contains('authretryablefetchexception') ||
+        lowerError.contains('socketexception') ||
+        lowerError.contains('clientexception') ||
+        lowerError.contains('failed host lookup') ||
+        lowerError.contains('connection timed out') ||
+        lowerError.contains('timed out') ||
+        lowerError.contains('timeoutexception') ||
+        lowerError.contains('network is unreachable') ||
+        lowerError.contains('connection closed') ||
+        lowerError.contains('connection reset') ||
+        lowerError.contains('connection refused') ||
+        lowerError.contains('handshakeexception') ||
+        lowerError.contains('software caused connection abort');
+
+    if (!isNetworkOrTimeout) return false;
+
+    final isAuthTokenRefresh =
+        lowerError.contains('/auth/v1/token') ||
+        lowerError.contains('refresh_token') ||
+        lowerStack.contains('/auth/v1/token') ||
+        lowerStack.contains('_callrefreshtoken') ||
+        lowerStack.contains('_autorefreshtokentick') ||
+        lowerStack.contains('_recoverandrefresh') ||
+        lowerStack.contains('refreshsession') ||
+        ((lowerType.contains('authexception') ||
+                lowerType.contains('authretryablefetchexception')) &&
+            (lowerError.contains('auth/v1/token') ||
+                lowerError.contains('refresh') ||
+                lowerStack.contains('gotrue') ||
+                (lowerType.contains('authretryablefetchexception') &&
+                    (lowerError.contains('socket') ||
+                        lowerError.contains('clientexception') ||
+                        lowerError.contains('timeout') ||
+                        lowerError.contains('timed out') ||
+                        lowerError.contains('connection') ||
+                        lowerError.contains('host lookup') ||
+                        lowerError.contains('network')))));
+
+    return isAuthTokenRefresh;
+  }
 
   final ErrorReportSender _sender;
   final DeviceMetadataLoader _deviceInfoLoader;
@@ -189,7 +248,12 @@ class ErrorReporterService {
     _appendHistoryInMemory(entry);
     unawaited(_persistHistorySafely());
 
+    final shouldSuppressBackgroundAuthNoise =
+        action == 'PlatformDispatcher.onError' &&
+        isIgnorableBackgroundAuthNetworkError(error, stackTrace);
+
     if (sendToServer &&
+        !shouldSuppressBackgroundAuthNoise &&
         !_isReportingInternal &&
         _shouldSendNow(resolved.code)) {
       _lastSentByCode[resolved.code] = _clock();

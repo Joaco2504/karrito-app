@@ -693,6 +693,10 @@ class AppTheme {
 /// without double-padding when the keyboard is visible.
 double karritoBottomSafeInset(BuildContext context) {
   final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-  final systemNav = MediaQuery.viewPaddingOf(context).bottom;
+  final viewPaddingBottom = MediaQuery.viewPaddingOf(context).bottom;
+  final paddingBottom = MediaQuery.paddingOf(context).bottom;
+  final systemNav = viewPaddingBottom > paddingBottom
+      ? viewPaddingBottom
+      : paddingBottom;
   return keyboard > systemNav ? keyboard : systemNav;
 }

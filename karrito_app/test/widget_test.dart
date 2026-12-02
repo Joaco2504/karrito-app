@@ -544,13 +544,27 @@ void main() {
       expect(find.text('Supermercado (3/3)'), findsOneWidget);
 
       // Checking an item triggers SoundFeedbackService; unchecking stays silent.
+      // Checking the only item in Verdulería moves that completed aisle to the
+      // bottom of the store, so scroll down to find Papa again and uncheck it.
       expect(sound.playCalls, 0);
       await tester.tap(find.text('Papa').first);
       await tester.pumpAndSettle();
       expect(sound.playCalls, 1);
+      // Scroll back up so the floating SliverAppBar returns into view.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Papa'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Papa').first);
       await tester.pumpAndSettle();
       expect(sound.playCalls, 1);
+      // Scroll back up so the floating SliverAppBar returns into view.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
+      await tester.pumpAndSettle();
 
       // Open EditItemBottomSheet via long-press on Papa & assign a new Phase 3.5 rubro.
       await tester.longPress(find.text('Papa').first);

@@ -28,6 +28,7 @@ class ParsedCandidate {
     required this.normalizedName,
     required this.quantity,
     required this.unit,
+    this.isComplex = false,
   });
 
   final String rawText;
@@ -35,6 +36,10 @@ class ParsedCandidate {
   final String normalizedName;
   final double quantity;
   final String unit;
+
+  /// True when this individual segment looks conversational or contains
+  /// multi-product conjunctions (e.g. "papa y cebolla") that benefit from AI.
+  final bool isComplex;
 }
 
 class ItemTextParser {
@@ -172,6 +177,28 @@ class ItemTextParser {
     }
   }
 
+  /// Devuelve las claves candidatas en orden de prioridad (exacta, luego
+  /// singular en español `-s` / `-es`) para maximizar aciertos contra
+  /// `local_learned_items` sin falsos positivos.
+  static List<String> lookupKeysForNormalizedName(String normalizedName) {
+    final key = normalizedName.trim();
+    if (key.isEmpty) return const <String>[];
+    final keys = <String>[key];
+    if (key.length >= 4 &&
+        key.endsWith('s') &&
+        !key.endsWith('ss') &&
+        !key.endsWith('is')) {
+      keys.add(key.substring(0, key.length - 1));
+    }
+    if (key.length >= 5 && key.endsWith('es') && !key.endsWith('ies')) {
+      final stem = key.substring(0, key.length - 2);
+      if (stem.length >= 3 && !keys.contains(stem)) {
+        keys.add(stem);
+      }
+    }
+    return keys;
+  }
+
   /// Parses [input] synchronously for short strings and offloads long pasted
   /// blocks (> [isolateParseThreshold] chars) to a background isolate.
   static Future<TextParseResult> parseInputAsync(String input) async {
@@ -212,14 +239,16 @@ class ItemTextParser {
 
     for (final segment in rawSegments) {
       final wordCount = segment.split(RegExp(r'\s+')).length;
-      if (wordCount > 6 ||
+      final segmentIsComplex =
+          wordCount > 6 ||
           _complexHintPattern.hasMatch(segment) ||
           _conjunctionPattern.hasMatch(segment) ||
           segment.contains('?') ||
-          segment.contains('!')) {
+          segment.contains('!');
+      if (segmentIsComplex) {
         isComplex = true;
       }
-      candidates.add(parseSingleSegment(segment));
+      candidates.add(parseSingleSegment(segment, isComplex: segmentIsComplex));
     }
 
     return TextParseResult(
@@ -229,7 +258,10 @@ class ItemTextParser {
     );
   }
 
-  static ParsedCandidate parseSingleSegment(String segment) {
+  static ParsedCandidate parseSingleSegment(
+    String segment, {
+    bool isComplex = false,
+  }) {
     final cleanedRaw = segment.trim();
     var qty = 1.0;
     var unit = 'u';
@@ -288,6 +320,7 @@ class ItemTextParser {
       normalizedName: normalizeProductName(formattedName),
       quantity: qty,
       unit: unit,
+      isComplex: isComplex,
     );
   }
 

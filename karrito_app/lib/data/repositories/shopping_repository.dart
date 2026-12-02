@@ -581,18 +581,20 @@ class ShoppingRepository {
     String? textForAi;
     var candidatesForOffline = parseResult.candidates;
 
-    if (!parseResult.isComplex && parseResult.candidates.isNotEmpty) {
-      final normalizedKeys = parseResult.candidates
-          .map((c) => c.normalizedName)
-          .where((k) => k.isNotEmpty)
-          .toSet()
-          .toList();
+    if (parseResult.candidates.isNotEmpty) {
+      final lookupKeys = <String>{};
+      for (final candidate in parseResult.candidates) {
+        if (candidate.isComplex) continue;
+        lookupKeys.addAll(
+          ItemTextParser.lookupKeysForNormalizedName(candidate.normalizedName),
+        );
+      }
 
-      final learnedRows = normalizedKeys.isEmpty
+      final learnedRows = lookupKeys.isEmpty
           ? const <LearnedItemEntity>[]
           : await (_db.select(
               _db.localLearnedItems,
-            )..where((t) => t.normalizedName.isIn(normalizedKeys))).get();
+            )..where((t) => t.normalizedName.isIn(lookupKeys.toList()))).get();
 
       final learnedByKey = <String, LearnedItemEntity>{
         for (final row in learnedRows) row.normalizedName: row,
@@ -602,7 +604,18 @@ class ShoppingRepository {
       final unknown = <ParsedCandidate>[];
 
       for (final candidate in parseResult.candidates) {
-        final found = learnedByKey[candidate.normalizedName];
+        LearnedItemEntity? found;
+        if (!candidate.isComplex) {
+          for (final key in ItemTextParser.lookupKeysForNormalizedName(
+            candidate.normalizedName,
+          )) {
+            final match = learnedByKey[key];
+            if (match != null) {
+              found = match;
+              break;
+            }
+          }
+        }
         if (found != null) {
           matched.add((candidate, found));
         } else {
@@ -625,7 +638,11 @@ class ShoppingRepository {
       }
 
       candidatesForOffline = unknown;
-      textForAi = unknown.map((c) => c.rawText).join(', ');
+      textForAi =
+          unknown.length == parseResult.candidates.length &&
+              parseResult.isComplex
+          ? parseResult.originalText
+          : unknown.map((c) => c.rawText).join(', ');
     } else {
       textForAi = parseResult.originalText;
     }
@@ -1442,6 +1459,8 @@ class ShoppingRepository {
     await _db.transaction(() async {
       var nextPos = await _nextPosition(listId);
       final companions = <LocalItemsCompanion>[];
+      final learnedUpdates =
+          <String, ({int nextUseCount, String displayName})>{};
 
       for (final (candidate, learned) in matched) {
         companions.add(
@@ -1461,20 +1480,33 @@ class ShoppingRepository {
           ),
         );
 
-        await (_db.update(
-          _db.localLearnedItems,
-        )..where((t) => t.normalizedName.equals(learned.normalizedName))).write(
-          LocalLearnedItemsCompanion(
-            displayName: Value(candidate.cleanName),
-            useCount: Value(learned.useCount + 1),
-            updatedAt: Value(now),
-            syncStatus: const Value('pending'),
-          ),
+        final prev = learnedUpdates[learned.normalizedName];
+        learnedUpdates[learned.normalizedName] = (
+          nextUseCount: (prev?.nextUseCount ?? learned.useCount) + 1,
+          displayName: candidate.cleanName,
         );
       }
 
-      await _db.batch((b) => b.insertAll(_db.localItems, companions));
-      await _touchList(listId, now);
+      await _db.batch((b) {
+        b.insertAll(_db.localItems, companions);
+        for (final entry in learnedUpdates.entries) {
+          b.update(
+            _db.localLearnedItems,
+            LocalLearnedItemsCompanion(
+              displayName: Value(entry.value.displayName),
+              useCount: Value(entry.value.nextUseCount),
+              updatedAt: Value(now),
+              syncStatus: const Value('pending'),
+            ),
+            where: (t) => t.normalizedName.equals(entry.key),
+          );
+        }
+        b.update(
+          _db.localLists,
+          LocalListsCompanion(updatedAt: Value(now)),
+          where: (t) => t.id.equals(listId),
+        );
+      });
     });
   }
 
@@ -1502,8 +1534,14 @@ class ShoppingRepository {
         );
       }).toList();
 
-      await _db.batch((b) => b.insertAll(_db.localItems, companions));
-      await _touchList(listId, now);
+      await _db.batch((b) {
+        b.insertAll(_db.localItems, companions);
+        b.update(
+          _db.localLists,
+          LocalListsCompanion(updatedAt: Value(now)),
+          where: (t) => t.id.equals(listId),
+        );
+      });
     });
     return candidates.length;
   }
@@ -1518,15 +1556,29 @@ class ShoppingRepository {
 
     await _db.transaction(() async {
       var nextPos = await _nextPosition(listId);
+      final keys = items
+          .map((item) => ItemTextParser.normalizeProductName(item.cleanName))
+          .where((k) => k.isNotEmpty)
+          .toSet()
+          .toList();
+
+      final existingLearnedRows = keys.isEmpty
+          ? const <LearnedItemEntity>[]
+          : await (_db.select(
+              _db.localLearnedItems,
+            )..where((t) => t.normalizedName.isIn(keys))).get();
+      final learnedByKey = <String, LearnedItemEntity>{
+        for (final row in existingLearnedRows) row.normalizedName: row,
+      };
+
       final companions = <LocalItemsCompanion>[];
+      final aislePairs = <(String, String)>{};
+      final learnedUpserts = <String, LocalLearnedItemsCompanion>{};
+      final learnedUseCounts = <String, int>{};
 
       for (final item in items) {
         final key = ItemTextParser.normalizeProductName(item.cleanName);
-        final learned = key.isEmpty
-            ? null
-            : await (_db.select(
-                _db.localLearnedItems,
-              )..where((t) => t.normalizedName.equals(key))).getSingleOrNull();
+        final learned = key.isEmpty ? null : learnedByKey[key];
 
         // Respect prior user corrections if already learned locally.
         final store = learned?.preferredStore ?? item.storeCategory;
@@ -1552,40 +1604,55 @@ class ShoppingRepository {
           ),
         );
 
-        await _ensureAisleOrderExists(store, aisle);
+        aislePairs.add((store, aisle));
         if (key.isNotEmpty) {
-          if (learned == null) {
-            await _db
-                .into(_db.localLearnedItems)
-                .insert(
-                  LocalLearnedItemsCompanion.insert(
-                    normalizedName: key,
-                    displayName: Value(item.cleanName),
-                    preferredStore: store,
-                    preferredAisle: aisle,
-                    useCount: const Value(1),
-                    updatedAt: now,
-                    syncStatus: const Value('pending'),
-                  ),
-                  mode: InsertMode.insertOrIgnore,
-                );
-          } else {
-            await (_db.update(
-              _db.localLearnedItems,
-            )..where((t) => t.normalizedName.equals(key))).write(
-              LocalLearnedItemsCompanion(
-                displayName: Value(learned.displayName ?? item.cleanName),
-                useCount: Value(learned.useCount + 1),
-                updatedAt: Value(now),
-                syncStatus: const Value('pending'),
-              ),
-            );
-          }
+          final nextCount =
+              (learnedUseCounts[key] ?? learned?.useCount ?? 0) + 1;
+          learnedUseCounts[key] = nextCount;
+          learnedUpserts[key] = LocalLearnedItemsCompanion.insert(
+            normalizedName: key,
+            displayName: Value(learned?.displayName ?? item.cleanName),
+            preferredStore: store,
+            preferredAisle: aisle,
+            useCount: Value(nextCount),
+            updatedAt: now,
+            syncStatus: const Value('pending'),
+          );
         }
       }
 
-      await _db.batch((b) => b.insertAll(_db.localItems, companions));
-      await _touchList(listId, now);
+      final aisleCompanions = aislePairs
+          .map(
+            (pair) => LocalAisleOrderCompanion.insert(
+              storeCategory: pair.$1,
+              aisleName: pair.$2,
+              sortOrder: 500,
+              syncStatus: const Value('seeded'),
+            ),
+          )
+          .toList();
+
+      await _db.batch((b) {
+        b.insertAll(_db.localItems, companions);
+        if (aisleCompanions.isNotEmpty) {
+          b.insertAll(
+            _db.localAisleOrder,
+            aisleCompanions,
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (learnedUpserts.isNotEmpty) {
+          b.insertAllOnConflictUpdate(
+            _db.localLearnedItems,
+            learnedUpserts.values.toList(),
+          );
+        }
+        b.update(
+          _db.localLists,
+          LocalListsCompanion(updatedAt: Value(now)),
+          where: (t) => t.id.equals(listId),
+        );
+      });
     });
 
     return items.length;
@@ -1629,19 +1696,29 @@ class ShoppingRepository {
           .reduce((a, b) => a < b ? a : b);
       var pos = minPos;
 
-      await (_db.delete(
-        _db.localItems,
-      )..where((t) => t.id.isIn(stillPending.map((r) => r.id)))).go();
+      final keys = aiItems
+          .map((item) => ItemTextParser.normalizeProductName(item.cleanName))
+          .where((k) => k.isNotEmpty)
+          .toSet()
+          .toList();
+      final existingLearnedRows = keys.isEmpty
+          ? const <LearnedItemEntity>[]
+          : await (_db.select(
+              _db.localLearnedItems,
+            )..where((t) => t.normalizedName.isIn(keys))).get();
+      final learnedByKey = <String, LearnedItemEntity>{
+        for (final row in existingLearnedRows) row.normalizedName: row,
+      };
 
       final companions = <LocalItemsCompanion>[];
+      final aislePairs = <(String, String)>{};
+      final learnedUpserts = <String, LocalLearnedItemsCompanion>{};
+      final learnedUseCounts = <String, int>{};
+
       for (var i = 0; i < aiItems.length; i++) {
         final item = aiItems[i];
         final key = ItemTextParser.normalizeProductName(item.cleanName);
-        final learned = key.isEmpty
-            ? null
-            : await (_db.select(
-                _db.localLearnedItems,
-              )..where((t) => t.normalizedName.equals(key))).getSingleOrNull();
+        final learned = key.isEmpty ? null : learnedByKey[key];
 
         final store = learned?.preferredStore ?? item.storeCategory;
         final aisle = learned?.preferredAisle ?? item.aisleName;
@@ -1668,26 +1745,57 @@ class ShoppingRepository {
           ),
         );
 
-        await _ensureAisleOrderExists(store, aisle);
+        aislePairs.add((store, aisle));
         if (key.isNotEmpty) {
-          await _db
-              .into(_db.localLearnedItems)
-              .insertOnConflictUpdate(
-                LocalLearnedItemsCompanion.insert(
-                  normalizedName: key,
-                  displayName: Value(learned?.displayName ?? item.cleanName),
-                  preferredStore: store,
-                  preferredAisle: aisle,
-                  useCount: Value((learned?.useCount ?? 0) + 1),
-                  updatedAt: now,
-                  syncStatus: const Value('pending'),
-                ),
-              );
+          final nextCount =
+              (learnedUseCounts[key] ?? learned?.useCount ?? 0) + 1;
+          learnedUseCounts[key] = nextCount;
+          learnedUpserts[key] = LocalLearnedItemsCompanion.insert(
+            normalizedName: key,
+            displayName: Value(learned?.displayName ?? item.cleanName),
+            preferredStore: store,
+            preferredAisle: aisle,
+            useCount: Value(nextCount),
+            updatedAt: now,
+            syncStatus: const Value('pending'),
+          );
         }
       }
 
-      await _db.batch((b) => b.insertAll(_db.localItems, companions));
-      await _touchList(listId, now);
+      final aisleCompanions = aislePairs
+          .map(
+            (pair) => LocalAisleOrderCompanion.insert(
+              storeCategory: pair.$1,
+              aisleName: pair.$2,
+              sortOrder: 500,
+              syncStatus: const Value('seeded'),
+            ),
+          )
+          .toList();
+
+      final pendingIds = stillPending.map((r) => r.id).toList();
+      await _db.batch((b) {
+        b.deleteWhere(_db.localItems, (t) => t.id.isIn(pendingIds));
+        b.insertAll(_db.localItems, companions);
+        if (aisleCompanions.isNotEmpty) {
+          b.insertAll(
+            _db.localAisleOrder,
+            aisleCompanions,
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (learnedUpserts.isNotEmpty) {
+          b.insertAllOnConflictUpdate(
+            _db.localLearnedItems,
+            learnedUpserts.values.toList(),
+          );
+        }
+        b.update(
+          _db.localLists,
+          LocalListsCompanion(updatedAt: Value(now)),
+          where: (t) => t.id.equals(listId),
+        );
+      });
       replacedCount = stillPending.length;
     });
 
