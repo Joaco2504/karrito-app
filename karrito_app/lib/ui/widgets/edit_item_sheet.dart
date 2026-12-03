@@ -91,6 +91,71 @@ class KarritoUnitGroups {
     return _unitsForFamily(familyFor(currentUnit), currentUnit);
   }
 
+  static String _canonicalMetricUnit(String rawUnit) {
+    final normalized = rawUnit.trim().toLowerCase();
+    switch (normalized) {
+      case 'kg':
+      case 'kgs':
+      case 'kilo':
+      case 'kilos':
+      case 'kilogramo':
+      case 'kilogramos':
+        return 'kg';
+      case 'g':
+      case 'gr':
+      case 'grs':
+      case 'gramo':
+      case 'gramos':
+        return 'g';
+      case 'l':
+      case 'lt':
+      case 'lts':
+      case 'litro':
+      case 'litros':
+        return 'l';
+      case 'ml':
+      case 'cc':
+      case 'mililitro':
+      case 'mililitros':
+        return 'ml';
+      default:
+        return normalized;
+    }
+  }
+
+  /// Convierte automáticamente la cantidad cuando se cambia de unidad dentro
+  /// de la misma familia métrica (`kg <-> g` y `l <-> ml`). Si se cambia a otra
+  /// familia (por ejemplo, de `kg` a `paquete`) conserva el valor original.
+  static double convertQuantity({
+    required double quantity,
+    required String fromUnit,
+    required String toUnit,
+  }) {
+    if (!quantity.isFinite || quantity <= 0) return quantity;
+    final from = _canonicalMetricUnit(fromUnit);
+    final to = _canonicalMetricUnit(toUnit);
+    if (from == to) return quantity;
+
+    if (from == 'kg' && to == 'g') return quantity * 1000.0;
+    if (from == 'g' && to == 'kg') return quantity / 1000.0;
+    if (from == 'l' && to == 'ml') return quantity * 1000.0;
+    if (from == 'ml' && to == 'l') return quantity / 1000.0;
+    return quantity;
+  }
+
+  /// Formatea cantidades numéricas eliminando ceros decimales innecesarios
+  /// (`200.0` -> `'200'`, `0.2` -> `'0.2'`, `1.5` -> `'1.5'`).
+  static String formatQuantity(double value) {
+    if (!value.isFinite) return '1';
+    if ((value - value.roundToDouble()).abs() < 1e-6) {
+      return value.round().toString();
+    }
+    return value
+        .toStringAsFixed(4)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
   /// Devuelve las 3 secciones (`Peso`, `Volumen`, `Presentación`) priorizando
   /// arriba la familia de [currentUnit].
   static List<KarritoUnitGroupSection> orderedSectionsFor(String currentUnit) {
@@ -375,8 +440,30 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
     );
 
     if (selected != null && selected != _selectedUnit && mounted) {
-      setState(() => _selectedUnit = selected);
+      _selectUnit(selected);
     }
+  }
+
+  void _selectUnit(String nextUnit) {
+    if (nextUnit == _selectedUnit) return;
+    final currentQty = double.tryParse(
+      _qtyController.text.trim().replaceAll(',', '.'),
+    );
+    if (currentQty != null && currentQty > 0) {
+      final converted = KarritoUnitGroups.convertQuantity(
+        quantity: currentQty,
+        fromUnit: _selectedUnit,
+        toUnit: nextUnit,
+      );
+      if (converted != currentQty) {
+        final formatted = KarritoUnitGroups.formatQuantity(converted);
+        _qtyController.value = TextEditingValue(
+          text: formatted,
+          selection: TextSelection.collapsed(offset: formatted.length),
+        );
+      }
+    }
+    setState(() => _selectedUnit = nextUnit);
   }
 
   List<String> _aisleOptions(String store) {
@@ -393,8 +480,8 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   void _stepQuantity(double delta) {
     final current =
         double.tryParse(_qtyController.text.replaceAll(',', '.')) ?? 1.0;
-    final next = (current + delta).clamp(0.25, 999.0);
-    _qtyController.text = ShareService.formatQuantity(next);
+    final next = (current + delta).clamp(0.25, 99999.0);
+    _qtyController.text = KarritoUnitGroups.formatQuantity(next);
   }
 
   void _submitSave() {
@@ -795,8 +882,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
                                   ? karritoColors.accent
                                   : karritoColors.border,
                             ),
-                            onSelected: (_) =>
-                                setState(() => _selectedUnit = unit),
+                            onSelected: (_) => _selectUnit(unit),
                           ),
                         ActionChip(
                           key: const ValueKey<String>(

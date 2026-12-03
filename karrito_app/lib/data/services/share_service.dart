@@ -100,9 +100,13 @@ class ShareService {
   }
 
   static String formatQuantity(double quantity) {
-    if ((quantity - quantity.roundToDouble()).abs() < 0.001) {
+    if (!quantity.isFinite) return '1';
+    if ((quantity - quantity.roundToDouble()).abs() < 1e-6) {
       return quantity.round().toString();
     }
-    return quantity.toStringAsFixed(1);
+    return quantity
+        .toStringAsFixed(3)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
   }
 }

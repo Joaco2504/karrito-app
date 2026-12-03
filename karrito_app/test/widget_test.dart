@@ -523,7 +523,9 @@ void main() {
         find.byType(TextField),
         '2 kg de papa, 1 l leche, 1 caja ibuprofeno',
       );
-      await tester.tap(find.text(AppStrings.addItemsButton));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('compact_input_add_button')),
+      );
       await tester.pumpAndSettle();
       final aiCallsAfterInput = ai.callCount;
       expect(aiCallsAfterInput, 1);
@@ -899,7 +901,7 @@ void main() {
       expect(find.text(AppStrings.pasteClipboardButton), findsOneWidget);
       expect(find.text(AppStrings.frequentButton), findsOneWidget);
       expect(find.text(AppStrings.importRecipeButton), findsOneWidget);
-      expect(find.text(AppStrings.addItemsButton), findsOneWidget);
+      expect(find.text(AppStrings.addItemsButton), findsNothing);
 
       await tester.tap(find.text(AppStrings.pasteClipboardButton));
       await tester.pump();
@@ -918,8 +920,10 @@ void main() {
       KarritoToast.dismissCurrent();
       await tester.pumpAndSettle();
 
-      // Submit pasted items.
-      await tester.tap(find.text(AppStrings.addItemsButton));
+      // Submit pasted items via circular '+' button inside input bar.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('compact_input_add_button')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Supermercado (2/2)'), findsOneWidget);
 
@@ -1141,35 +1145,40 @@ void main() {
         find.byKey(const ValueKey<String>('smart_input_container')),
       );
       final inputDeco = inputContainer.decoration! as BoxDecoration;
-      expect(inputDeco.borderRadius, BorderRadius.circular(36));
+      expect(inputDeco.borderRadius, BorderRadius.circular(32));
       final inputBarRect = tester.getRect(
         find.byKey(const ValueKey<String>('smart_input_container')),
       );
-      expect(inputBarRect.height, inInclusiveRange(64.0, 76.0));
+      expect(inputBarRect.height, greaterThanOrEqualTo(64.0));
       expect(
         find.byKey(const ValueKey<String>('compact_input_add_button')),
         findsOneWidget,
       );
 
       final smartTextField = tester.widget<TextField>(find.byType(TextField));
-      expect(smartTextField.maxLines, 1);
+      expect(smartTextField.minLines, 1);
+      expect(smartTextField.maxLines, 5);
       expect(smartTextField.decoration?.hintText, 'Agregar un producto…');
 
       final pasteRect = tester.getRect(
         find.text(AppStrings.pasteClipboardButton),
       );
       final freqRect = tester.getRect(find.text(AppStrings.frequentButton));
-      final addRect = tester.getRect(find.text(AppStrings.addItemsButton));
-      expect((pasteRect.center.dy - freqRect.center.dy).abs(), lessThan(2.0));
-      expect((freqRect.center.dy - addRect.center.dy).abs(), lessThan(2.0));
-      expect(pasteRect.right, lessThan(freqRect.left));
-      expect(freqRect.right, lessThan(addRect.left));
-
-      // 4. Tap wide "Recetas" button -> preview checklist with Argentine retail packages.
       final recipesBtn = find.byKey(
-        const ValueKey<String>('wide_recipes_button'),
+        const ValueKey<String>('recipes_action_button'),
       );
       expect(recipesBtn, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('wide_recipes_button')),
+        findsNothing,
+      );
+      final recipesRect = tester.getRect(recipesBtn);
+      expect((pasteRect.center.dy - freqRect.center.dy).abs(), lessThan(2.0));
+      expect((freqRect.center.dy - recipesRect.center.dy).abs(), lessThan(2.0));
+      expect(pasteRect.right, lessThan(freqRect.left));
+      expect(freqRect.right, lessThan(recipesRect.left));
+
+      // 4. Tap compact "Recetas" button -> preview checklist with Argentine retail packages.
       await tester.tap(recipesBtn);
       await tester.pumpAndSettle();
 
@@ -1205,7 +1214,7 @@ void main() {
       expect(find.text('100 g para el flan'), findsOneWidget);
       expect(find.text('Aceite de girasol'), findsNothing);
 
-      // 5. Populate enough items to verify hide-on-scroll collapses SliverAppBar cleanly.
+      // 5. Populate enough items to verify hide-on-scroll collapses header cleanly.
       final activeList = (await db.select(db.localLists).get()).first;
       final now = DateTime.now().toUtc();
       for (var i = 1; i <= 16; i++) {
@@ -1235,7 +1244,7 @@ void main() {
       await tester.pumpAndSettle();
       // Header hides off-screen or moves upward out of viewport.
       final afterScrollFinder = find.byKey(
-        const ValueKey<String>('wide_recipes_button'),
+        const ValueKey<String>('recipes_action_button'),
       );
       if (afterScrollFinder.evaluate().isNotEmpty) {
         expect(
@@ -1251,7 +1260,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('wide_recipes_button')),
+        find.byKey(const ValueKey<String>('recipes_action_button')),
         findsOneWidget,
       );
       expect(
@@ -1364,12 +1373,14 @@ void main() {
         find.text(AppStrings.pasteClipboardButton),
       );
       final freqRect = tester.getRect(find.text(AppStrings.frequentButton));
-      final addRect = tester.getRect(find.text(AppStrings.addItemsButton));
+      final recipesRect = tester.getRect(
+        find.byKey(const ValueKey<String>('recipes_action_button')),
+      );
       expect((pasteRect.center.dy - freqRect.center.dy).abs(), lessThan(2.5));
-      expect((freqRect.center.dy - addRect.center.dy).abs(), lessThan(2.5));
+      expect((freqRect.center.dy - recipesRect.center.dy).abs(), lessThan(2.5));
       expect(pasteRect.right, lessThan(freqRect.left));
-      expect(freqRect.right, lessThan(addRect.left));
-      expect(addRect.right, lessThanOrEqualTo(360.0));
+      expect(freqRect.right, lessThan(recipesRect.left));
+      expect(recipesRect.right, lessThanOrEqualTo(360.0));
 
       // Exhaust daily AI uses for today and verify limit dialog navigates directly to PlansScreen.
       final today = ShoppingRepository.formatLocalDate(DateTime.now());
@@ -1388,7 +1399,9 @@ void main() {
         findsNothing,
       );
       await tester.enterText(find.byType(TextField), 'desodorante de piso');
-      await tester.tap(find.text(AppStrings.addItemsButton));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('compact_input_add_button')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text(AppStrings.aiLimitDialogTitle), findsOneWidget);

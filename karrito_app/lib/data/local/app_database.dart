@@ -103,6 +103,8 @@ class LocalPreferences extends Table {
       boolean().withDefault(const Constant(true))();
   BoolColumn get remindersEnabled =>
       boolean().withDefault(const Constant(false))();
+  BoolColumn get enterKeySubmits =>
+      boolean().withDefault(const Constant(true))();
   TextColumn get avatarChoice =>
       text().withDefault(const Constant('avatar_1'))();
   TextColumn get googlePhotoUrl => text().nullable()();
@@ -205,7 +207,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration {
@@ -371,6 +373,13 @@ class AppDatabase extends _$AppDatabase {
             // idempotently without disturbing legacy "Supermercado -> Panadería" rows.
             await _seedAisleOrderOnly();
           }
+          if (from < 10) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.enterKeySubmits,
+            );
+          }
         } catch (e, st) {
           ErrorReporterService.instance.recordAndReport(
             e,
@@ -497,6 +506,7 @@ class AppDatabase extends _$AppDatabase {
         keepScreenOn: const Value(true),
         soundEnabled: const Value(true),
         vibrationEnabled: const Value(true),
+        enterKeySubmits: const Value(true),
         avatarChoice: const Value('avatar_1'),
       ),
       mode: InsertMode.insertOrIgnore,

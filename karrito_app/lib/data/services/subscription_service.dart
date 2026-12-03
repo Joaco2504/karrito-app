@@ -79,12 +79,86 @@ abstract interface class SubscriptionService {
 /// via RevenueCat (`purchases_flutter`), safely degrading to development mode
 /// while [MonetizationConfig.revenueCatGoogleApiKey] still holds its placeholder.
 class RevenueCatSubscriptionService implements SubscriptionService {
+  RevenueCatSubscriptionService({
+    @visibleForTesting this.getOfferingsOverride,
+    @visibleForTesting this.getProductsOverride,
+    @visibleForTesting this.forceConfiguredForTest = false,
+  });
+
+  @visibleForTesting
+  final Future<Offerings> Function()? getOfferingsOverride;
+
+  @visibleForTesting
+  final Future<List<StoreProduct>> Function(
+    List<String> productIdentifiers, {
+    ProductCategory productCategory,
+  })?
+  getProductsOverride;
+
+  @visibleForTesting
+  final bool forceConfiguredForTest;
+
   bool _sdkConfigured = false;
   String? _identifiedUserId;
 
   @override
   bool get isConfigured =>
-      _sdkConfigured && MonetizationConfig.isRevenueCatConfigured;
+      forceConfiguredForTest ||
+      (_sdkConfigured && MonetizationConfig.isRevenueCatConfigured);
+
+  /// Detecta fallas esperables cuando el dispositivo o emulador (por ejemplo,
+  /// las pruebas automáticas de Google Play Console) no soporta Google Play
+  /// Billing (`PlatformException` código `3`, `PurchaseNotAllowedError` o
+  /// `BILLING_UNAVAILABLE`). En estos casos se degradan precios silenciosamente
+  /// sin registrar ni reportar `KRT-PAY-01` a Discord.
+  static bool isBillingUnavailableError(Object error) {
+    if (error is PlatformException) {
+      final rawCode = error.code.trim();
+      final upperCode = rawCode.toUpperCase();
+      if (rawCode == '3' ||
+          upperCode == 'PURCHASENOTALLOWEDERROR' ||
+          upperCode.contains('BILLING_UNAVAILABLE')) {
+        return true;
+      }
+
+      try {
+        if (PurchasesErrorHelper.getErrorCode(error) ==
+            PurchasesErrorCode.purchaseNotAllowedError) {
+          return true;
+        }
+      } catch (_) {
+        // Ignore parser errors on non-numeric PlatformException codes.
+      }
+
+      final details = error.details;
+      if (details is Map) {
+        final readable = details['readableErrorCode']?.toString().toUpperCase();
+        final underlying = details['underlyingErrorMessage']
+            ?.toString()
+            .toUpperCase();
+        final detailCode = details['code']?.toString().trim();
+        if (detailCode == '3' ||
+            readable == 'PURCHASENOTALLOWEDERROR' ||
+            (readable?.contains('BILLING_UNAVAILABLE') ?? false) ||
+            (underlying?.contains('BILLING_UNAVAILABLE') ?? false)) {
+          return true;
+        }
+      }
+
+      final combined = '${error.message ?? ''} ${error.details ?? ''}'
+          .toUpperCase();
+      if (combined.contains('PURCHASENOTALLOWEDERROR') ||
+          combined.contains('BILLING_UNAVAILABLE') ||
+          combined.contains('BILLING IS NOT AVAILABLE')) {
+        return true;
+      }
+      return false;
+    }
+
+    final text = error.toString().toUpperCase();
+    return text.contains('PURCHASENOTALLOWEDERROR') ||
+        text.contains('BILLING_UNAVAILABLE');
+  }
 
   /// Pure entitlement resolver matching `supabase/functions/revenuecat-webhook`.
   static String resolveTierFromEntitlements(Iterable<String> activeKeys) {
@@ -342,7 +416,9 @@ class RevenueCatSubscriptionService implements SubscriptionService {
     if (!isConfigured) return fallback;
 
     try {
-      final offerings = await Purchases.getOfferings();
+      final offerings = await (getOfferingsOverride != null
+          ? getOfferingsOverride!()
+          : Purchases.getOfferings());
       var resolved = resolveMonthlyOffersFromOfferings(offerings);
 
       final missingProductIds = <String>[
@@ -357,10 +433,15 @@ class RevenueCatSubscriptionService implements SubscriptionService {
           'Querying Google Play products directly.',
         );
         try {
-          final storeProducts = await Purchases.getProducts(
-            missingProductIds,
-            productCategory: ProductCategory.subscription,
-          );
+          final storeProducts = await (getProductsOverride != null
+              ? getProductsOverride!(
+                  missingProductIds,
+                  productCategory: ProductCategory.subscription,
+                )
+              : Purchases.getProducts(
+                  missingProductIds,
+                  productCategory: ProductCategory.subscription,
+                ));
           resolved = resolved.map((offer) {
             if (offer.storePackage != null) return offer;
             final basePlanId = offer.planTier == KarritoPlanTier.pro
@@ -394,6 +475,9 @@ class RevenueCatSubscriptionService implements SubscriptionService {
       return resolved;
     } catch (e, st) {
       debugPrint('Karrito RevenueCat getOfferings fallback: $e');
+      if (isBillingUnavailableError(e)) {
+        return fallback;
+      }
       ErrorReporterService.instance.recordAndReport(
         e,
         context: KarritoErrorContext.plansFetch,

@@ -2298,6 +2298,21 @@ class $LocalPreferencesTable extends LocalPreferences
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _enterKeySubmitsMeta = const VerificationMeta(
+    'enterKeySubmits',
+  );
+  @override
+  late final GeneratedColumn<bool> enterKeySubmits = GeneratedColumn<bool>(
+    'enter_key_submits',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enter_key_submits" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _avatarChoiceMeta = const VerificationMeta(
     'avatarChoice',
   );
@@ -2507,6 +2522,7 @@ class $LocalPreferencesTable extends LocalPreferences
     soundEnabled,
     vibrationEnabled,
     remindersEnabled,
+    enterKeySubmits,
     avatarChoice,
     googlePhotoUrl,
     localDisplayName,
@@ -2594,6 +2610,15 @@ class $LocalPreferencesTable extends LocalPreferences
         remindersEnabled.isAcceptableOrUnknown(
           data['reminders_enabled']!,
           _remindersEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enter_key_submits')) {
+      context.handle(
+        _enterKeySubmitsMeta,
+        enterKeySubmits.isAcceptableOrUnknown(
+          data['enter_key_submits']!,
+          _enterKeySubmitsMeta,
         ),
       );
     }
@@ -2788,6 +2813,10 @@ class $LocalPreferencesTable extends LocalPreferences
         DriftSqlType.bool,
         data['${effectivePrefix}reminders_enabled'],
       )!,
+      enterKeySubmits: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enter_key_submits'],
+      )!,
       avatarChoice: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}avatar_choice'],
@@ -2875,6 +2904,7 @@ class UserPreferencesEntity extends DataClass
   final bool soundEnabled;
   final bool vibrationEnabled;
   final bool remindersEnabled;
+  final bool enterKeySubmits;
   final String avatarChoice;
   final String? googlePhotoUrl;
   final String? localDisplayName;
@@ -2901,6 +2931,7 @@ class UserPreferencesEntity extends DataClass
     required this.soundEnabled,
     required this.vibrationEnabled,
     required this.remindersEnabled,
+    required this.enterKeySubmits,
     required this.avatarChoice,
     this.googlePhotoUrl,
     this.localDisplayName,
@@ -2930,6 +2961,7 @@ class UserPreferencesEntity extends DataClass
     map['sound_enabled'] = Variable<bool>(soundEnabled);
     map['vibration_enabled'] = Variable<bool>(vibrationEnabled);
     map['reminders_enabled'] = Variable<bool>(remindersEnabled);
+    map['enter_key_submits'] = Variable<bool>(enterKeySubmits);
     map['avatar_choice'] = Variable<String>(avatarChoice);
     if (!nullToAbsent || googlePhotoUrl != null) {
       map['google_photo_url'] = Variable<String>(googlePhotoUrl);
@@ -2970,6 +3002,7 @@ class UserPreferencesEntity extends DataClass
       soundEnabled: Value(soundEnabled),
       vibrationEnabled: Value(vibrationEnabled),
       remindersEnabled: Value(remindersEnabled),
+      enterKeySubmits: Value(enterKeySubmits),
       avatarChoice: Value(avatarChoice),
       googlePhotoUrl: googlePhotoUrl == null && nullToAbsent
           ? const Value.absent()
@@ -3016,6 +3049,7 @@ class UserPreferencesEntity extends DataClass
       soundEnabled: serializer.fromJson<bool>(json['soundEnabled']),
       vibrationEnabled: serializer.fromJson<bool>(json['vibrationEnabled']),
       remindersEnabled: serializer.fromJson<bool>(json['remindersEnabled']),
+      enterKeySubmits: serializer.fromJson<bool>(json['enterKeySubmits']),
       avatarChoice: serializer.fromJson<String>(json['avatarChoice']),
       googlePhotoUrl: serializer.fromJson<String?>(json['googlePhotoUrl']),
       localDisplayName: serializer.fromJson<String?>(json['localDisplayName']),
@@ -3047,6 +3081,7 @@ class UserPreferencesEntity extends DataClass
       'soundEnabled': serializer.toJson<bool>(soundEnabled),
       'vibrationEnabled': serializer.toJson<bool>(vibrationEnabled),
       'remindersEnabled': serializer.toJson<bool>(remindersEnabled),
+      'enterKeySubmits': serializer.toJson<bool>(enterKeySubmits),
       'avatarChoice': serializer.toJson<String>(avatarChoice),
       'googlePhotoUrl': serializer.toJson<String?>(googlePhotoUrl),
       'localDisplayName': serializer.toJson<String?>(localDisplayName),
@@ -3076,6 +3111,7 @@ class UserPreferencesEntity extends DataClass
     bool? soundEnabled,
     bool? vibrationEnabled,
     bool? remindersEnabled,
+    bool? enterKeySubmits,
     String? avatarChoice,
     Value<String?> googlePhotoUrl = const Value.absent(),
     Value<String?> localDisplayName = const Value.absent(),
@@ -3102,6 +3138,7 @@ class UserPreferencesEntity extends DataClass
     soundEnabled: soundEnabled ?? this.soundEnabled,
     vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
     remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+    enterKeySubmits: enterKeySubmits ?? this.enterKeySubmits,
     avatarChoice: avatarChoice ?? this.avatarChoice,
     googlePhotoUrl: googlePhotoUrl.present
         ? googlePhotoUrl.value
@@ -3146,6 +3183,9 @@ class UserPreferencesEntity extends DataClass
       remindersEnabled: data.remindersEnabled.present
           ? data.remindersEnabled.value
           : this.remindersEnabled,
+      enterKeySubmits: data.enterKeySubmits.present
+          ? data.enterKeySubmits.value
+          : this.enterKeySubmits,
       avatarChoice: data.avatarChoice.present
           ? data.avatarChoice.value
           : this.avatarChoice,
@@ -3209,6 +3249,7 @@ class UserPreferencesEntity extends DataClass
           ..write('soundEnabled: $soundEnabled, ')
           ..write('vibrationEnabled: $vibrationEnabled, ')
           ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('enterKeySubmits: $enterKeySubmits, ')
           ..write('avatarChoice: $avatarChoice, ')
           ..write('googlePhotoUrl: $googlePhotoUrl, ')
           ..write('localDisplayName: $localDisplayName, ')
@@ -3240,6 +3281,7 @@ class UserPreferencesEntity extends DataClass
     soundEnabled,
     vibrationEnabled,
     remindersEnabled,
+    enterKeySubmits,
     avatarChoice,
     googlePhotoUrl,
     localDisplayName,
@@ -3270,6 +3312,7 @@ class UserPreferencesEntity extends DataClass
           other.soundEnabled == this.soundEnabled &&
           other.vibrationEnabled == this.vibrationEnabled &&
           other.remindersEnabled == this.remindersEnabled &&
+          other.enterKeySubmits == this.enterKeySubmits &&
           other.avatarChoice == this.avatarChoice &&
           other.googlePhotoUrl == this.googlePhotoUrl &&
           other.localDisplayName == this.localDisplayName &&
@@ -3298,6 +3341,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
   final Value<bool> soundEnabled;
   final Value<bool> vibrationEnabled;
   final Value<bool> remindersEnabled;
+  final Value<bool> enterKeySubmits;
   final Value<String> avatarChoice;
   final Value<String?> googlePhotoUrl;
   final Value<String?> localDisplayName;
@@ -3324,6 +3368,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.soundEnabled = const Value.absent(),
     this.vibrationEnabled = const Value.absent(),
     this.remindersEnabled = const Value.absent(),
+    this.enterKeySubmits = const Value.absent(),
     this.avatarChoice = const Value.absent(),
     this.googlePhotoUrl = const Value.absent(),
     this.localDisplayName = const Value.absent(),
@@ -3351,6 +3396,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.soundEnabled = const Value.absent(),
     this.vibrationEnabled = const Value.absent(),
     this.remindersEnabled = const Value.absent(),
+    this.enterKeySubmits = const Value.absent(),
     this.avatarChoice = const Value.absent(),
     this.googlePhotoUrl = const Value.absent(),
     this.localDisplayName = const Value.absent(),
@@ -3378,6 +3424,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Expression<bool>? soundEnabled,
     Expression<bool>? vibrationEnabled,
     Expression<bool>? remindersEnabled,
+    Expression<bool>? enterKeySubmits,
     Expression<String>? avatarChoice,
     Expression<String>? googlePhotoUrl,
     Expression<String>? localDisplayName,
@@ -3406,6 +3453,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       if (soundEnabled != null) 'sound_enabled': soundEnabled,
       if (vibrationEnabled != null) 'vibration_enabled': vibrationEnabled,
       if (remindersEnabled != null) 'reminders_enabled': remindersEnabled,
+      if (enterKeySubmits != null) 'enter_key_submits': enterKeySubmits,
       if (avatarChoice != null) 'avatar_choice': avatarChoice,
       if (googlePhotoUrl != null) 'google_photo_url': googlePhotoUrl,
       if (localDisplayName != null) 'local_display_name': localDisplayName,
@@ -3435,6 +3483,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Value<bool>? soundEnabled,
     Value<bool>? vibrationEnabled,
     Value<bool>? remindersEnabled,
+    Value<bool>? enterKeySubmits,
     Value<String>? avatarChoice,
     Value<String?>? googlePhotoUrl,
     Value<String?>? localDisplayName,
@@ -3462,6 +3511,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       soundEnabled: soundEnabled ?? this.soundEnabled,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      enterKeySubmits: enterKeySubmits ?? this.enterKeySubmits,
       avatarChoice: avatarChoice ?? this.avatarChoice,
       googlePhotoUrl: googlePhotoUrl ?? this.googlePhotoUrl,
       localDisplayName: localDisplayName ?? this.localDisplayName,
@@ -3508,6 +3558,9 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     }
     if (remindersEnabled.present) {
       map['reminders_enabled'] = Variable<bool>(remindersEnabled.value);
+    }
+    if (enterKeySubmits.present) {
+      map['enter_key_submits'] = Variable<bool>(enterKeySubmits.value);
     }
     if (avatarChoice.present) {
       map['avatar_choice'] = Variable<String>(avatarChoice.value);
@@ -3574,6 +3627,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
           ..write('soundEnabled: $soundEnabled, ')
           ..write('vibrationEnabled: $vibrationEnabled, ')
           ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('enterKeySubmits: $enterKeySubmits, ')
           ..write('avatarChoice: $avatarChoice, ')
           ..write('googlePhotoUrl: $googlePhotoUrl, ')
           ..write('localDisplayName: $localDisplayName, ')
@@ -6465,6 +6519,7 @@ typedef $$LocalPreferencesTableCreateCompanionBuilder =
       Value<bool> soundEnabled,
       Value<bool> vibrationEnabled,
       Value<bool> remindersEnabled,
+      Value<bool> enterKeySubmits,
       Value<String> avatarChoice,
       Value<String?> googlePhotoUrl,
       Value<String?> localDisplayName,
@@ -6493,6 +6548,7 @@ typedef $$LocalPreferencesTableUpdateCompanionBuilder =
       Value<bool> soundEnabled,
       Value<bool> vibrationEnabled,
       Value<bool> remindersEnabled,
+      Value<bool> enterKeySubmits,
       Value<String> avatarChoice,
       Value<String?> googlePhotoUrl,
       Value<String?> localDisplayName,
@@ -6558,6 +6614,11 @@ class $$LocalPreferencesTableFilterComposer
 
   ColumnFilters<bool> get remindersEnabled => $composableBuilder(
     column: $table.remindersEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enterKeySubmits => $composableBuilder(
+    column: $table.enterKeySubmits,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6696,6 +6757,11 @@ class $$LocalPreferencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get enterKeySubmits => $composableBuilder(
+    column: $table.enterKeySubmits,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get avatarChoice => $composableBuilder(
     column: $table.avatarChoice,
     builder: (column) => ColumnOrderings(column),
@@ -6822,6 +6888,11 @@ class $$LocalPreferencesTableAnnotationComposer
 
   GeneratedColumn<bool> get remindersEnabled => $composableBuilder(
     column: $table.remindersEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enterKeySubmits => $composableBuilder(
+    column: $table.enterKeySubmits,
     builder: (column) => column,
   );
 
@@ -6954,6 +7025,7 @@ class $$LocalPreferencesTableTableManager
                 Value<bool> soundEnabled = const Value.absent(),
                 Value<bool> vibrationEnabled = const Value.absent(),
                 Value<bool> remindersEnabled = const Value.absent(),
+                Value<bool> enterKeySubmits = const Value.absent(),
                 Value<String> avatarChoice = const Value.absent(),
                 Value<String?> googlePhotoUrl = const Value.absent(),
                 Value<String?> localDisplayName = const Value.absent(),
@@ -6980,6 +7052,7 @@ class $$LocalPreferencesTableTableManager
                 soundEnabled: soundEnabled,
                 vibrationEnabled: vibrationEnabled,
                 remindersEnabled: remindersEnabled,
+                enterKeySubmits: enterKeySubmits,
                 avatarChoice: avatarChoice,
                 googlePhotoUrl: googlePhotoUrl,
                 localDisplayName: localDisplayName,
@@ -7008,6 +7081,7 @@ class $$LocalPreferencesTableTableManager
                 Value<bool> soundEnabled = const Value.absent(),
                 Value<bool> vibrationEnabled = const Value.absent(),
                 Value<bool> remindersEnabled = const Value.absent(),
+                Value<bool> enterKeySubmits = const Value.absent(),
                 Value<String> avatarChoice = const Value.absent(),
                 Value<String?> googlePhotoUrl = const Value.absent(),
                 Value<String?> localDisplayName = const Value.absent(),
@@ -7034,6 +7108,7 @@ class $$LocalPreferencesTableTableManager
                 soundEnabled: soundEnabled,
                 vibrationEnabled: vibrationEnabled,
                 remindersEnabled: remindersEnabled,
+                enterKeySubmits: enterKeySubmits,
                 avatarChoice: avatarChoice,
                 googlePhotoUrl: googlePhotoUrl,
                 localDisplayName: localDisplayName,

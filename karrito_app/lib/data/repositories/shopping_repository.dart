@@ -217,6 +217,7 @@ class ShoppingRepository {
             soundEnabled: true,
             vibrationEnabled: true,
             remindersEnabled: false,
+            enterKeySubmits: true,
             avatarChoice: 'avatar_1',
             planTier: 'free',
             freeMaxLists: 3,
@@ -669,13 +670,18 @@ class ShoppingRepository {
     try {
       final response = await _aiClassifier.classifyText(textForAi);
       quotaInfo = response.quota;
-      if (response.items.isNotEmpty) {
+      final normalizedItems = preserveExplicitGrams(
+        response.items,
+        candidates: candidatesForOffline,
+        rawText: textForAi,
+      );
+      if (normalizedItems.isNotEmpty) {
         await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
       }
       aiAdded = await _insertAiItemsAndLearn(
         listId: listId,
         rawText: textForAi,
-        items: response.items,
+        items: normalizedItems,
       );
       return AddItemsOutcome(
         addedCount: localAdded + aiAdded,
@@ -880,6 +886,106 @@ class ShoppingRepository {
     );
   }
 
+  /// Conserva las cantidades expresadas en gramos (`100 grs`, `200 g`,
+  /// `500 gr`) en listas comunes aunque la respuesta de IA las haya convertido
+  /// a kilos decimales (`0.1 kg`, `0.2 kg`, `0.5 kg`).
+  static List<ProcessedAiItem> preserveExplicitGrams(
+    List<ProcessedAiItem> items, {
+    required List<ParsedCandidate> candidates,
+    required String rawText,
+  }) {
+    if (items.isEmpty) return items;
+
+    final gramCandidates = candidates
+        .where((c) => c.unit == 'g' && c.quantity > 0)
+        .toList();
+    final remainingGramMentions = ItemTextParser.extractExplicitGramQuantities(
+      rawText,
+    );
+    if (gramCandidates.isEmpty && remainingGramMentions.isEmpty) {
+      return items;
+    }
+
+    final usedCandidateIndices = <int>{};
+
+    bool namesMatch(String aiNormalized, String candidateNormalized) {
+      if (aiNormalized.isEmpty || candidateNormalized.isEmpty) return false;
+      if (aiNormalized == candidateNormalized) return true;
+      final aiKeys = ItemTextParser.lookupKeysForNormalizedName(aiNormalized);
+      final candKeys = ItemTextParser.lookupKeysForNormalizedName(
+        candidateNormalized,
+      );
+      if (aiKeys.any(candKeys.contains)) return true;
+      if (aiNormalized.contains(candidateNormalized) ||
+          candidateNormalized.contains(aiNormalized)) {
+        return true;
+      }
+      return false;
+    }
+
+    void consumeMention(double grams) {
+      final idx = remainingGramMentions.indexWhere(
+        (val) => (val - grams).abs() < 0.5,
+      );
+      if (idx >= 0) {
+        remainingGramMentions.removeAt(idx);
+      }
+    }
+
+    // Consume gram mentions already respected by the server response.
+    for (final item in items) {
+      if (item.unit == 'g') {
+        consumeMention(item.quantity);
+      }
+    }
+
+    return items.map((item) {
+      if (item.unit != 'kg' || item.quantity <= 0) {
+        return item;
+      }
+      final asGrams = item.quantity * 1000.0;
+      final aiNormalized = ItemTextParser.normalizeProductName(item.cleanName);
+
+      // 1. Prefer matching an explicit gram candidate by name + equivalent weight.
+      for (var i = 0; i < gramCandidates.length; i++) {
+        if (usedCandidateIndices.contains(i)) continue;
+        final candidate = gramCandidates[i];
+        if ((candidate.quantity - asGrams).abs() < 0.5 &&
+            namesMatch(aiNormalized, candidate.normalizedName)) {
+          usedCandidateIndices.add(i);
+          consumeMention(candidate.quantity);
+          return ProcessedAiItem(
+            cleanName: item.cleanName,
+            quantity: candidate.quantity,
+            unit: 'g',
+            storeCategory: item.storeCategory,
+            aisleName: item.aisleName,
+            recipeNote: item.recipeNote,
+          );
+        }
+      }
+
+      // 2. Fallback for free-form text (e.g. "100 grs de jamón y 200 g de queso")
+      // when the exact gram weight was explicitly written in rawText.
+      final mentionIdx = remainingGramMentions.indexWhere(
+        (grams) => (grams - asGrams).abs() < 0.5,
+      );
+      if (mentionIdx >= 0) {
+        final matchedGrams = remainingGramMentions.removeAt(mentionIdx);
+        return ProcessedAiItem(
+          cleanName: item.cleanName,
+          quantity: matchedGrams,
+          unit: 'g',
+          storeCategory: item.storeCategory,
+          aisleName: item.aisleName,
+          recipeNote: item.recipeNote,
+        );
+      }
+
+      return item;
+    }).toList();
+  }
+
   /// Automatically reprocesses any items stored with `syncStatus == 'pending_ai'`
   /// when connectivity returns. Returns the number of resolved offline items.
   Future<int> reprocessPendingAiItems() async {
@@ -921,7 +1027,14 @@ class ShoppingRepository {
           final combinedText = chunk.map((r) => r.rawText).join('\n');
           try {
             final response = await _aiClassifier.classifyText(combinedText);
-            if (response.items.isEmpty) {
+            final normalizedItems = preserveExplicitGrams(
+              response.items,
+              candidates: chunk
+                  .map((r) => ItemTextParser.parseSingleSegment(r.rawText))
+                  .toList(),
+              rawText: combinedText,
+            );
+            if (normalizedItems.isEmpty) {
               continue;
             }
             await _recordAiUsage(serverCount: response.quota?.dailyAiCount);
@@ -929,7 +1042,7 @@ class ShoppingRepository {
             final resolved = await _replacePendingRowsWithAiResults(
               listId: listId,
               pendingRows: chunk,
-              aiItems: response.items,
+              aiItems: normalizedItems,
             );
             resolvedCount += resolved;
           } on AiQuotaExceededException catch (e) {
@@ -1346,6 +1459,7 @@ class ShoppingRepository {
               soundEnabled: Value(true),
               vibrationEnabled: Value(true),
               remindersEnabled: Value(false),
+              enterKeySubmits: Value(true),
               avatarChoice: Value('avatar_1'),
               googlePhotoUrl: Value<String?>(null),
               localDisplayName: Value<String?>(null),
@@ -1378,6 +1492,7 @@ class ShoppingRepository {
     bool? soundEnabled,
     bool? vibrationEnabled,
     bool? remindersEnabled,
+    bool? enterKeySubmits,
     String? avatarChoice,
     String? googlePhotoUrl,
     bool clearGooglePhotoUrl = false,
@@ -1414,6 +1529,9 @@ class ShoppingRepository {
                 : const Value.absent(),
             remindersEnabled: remindersEnabled != null
                 ? Value(remindersEnabled)
+                : const Value.absent(),
+            enterKeySubmits: enterKeySubmits != null
+                ? Value(enterKeySubmits)
                 : const Value.absent(),
             avatarChoice: avatarChoice != null
                 ? Value(avatarChoice)

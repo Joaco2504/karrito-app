@@ -281,11 +281,11 @@ void main() {
         );
         expect(barFinder, findsOneWidget);
         final barSize = tester.getSize(barFinder);
-        expect(barSize.height, inInclusiveRange(64.0, 76.0));
+        expect(barSize.height, greaterThanOrEqualTo(64.0));
 
         final barDeco =
             tester.widget<Container>(barFinder).decoration! as BoxDecoration;
-        expect(barDeco.borderRadius, BorderRadius.circular(36));
+        expect(barDeco.borderRadius, BorderRadius.circular(32));
         expect(barDeco.color, const Color(0xFF251B35));
 
         // Left circular #873FE8 '+' button + placeholder + no X/Y or char counter.
@@ -310,11 +310,11 @@ void main() {
         expect(find.textContaining('/3000'), findsNothing);
         expect(find.textContaining('/500'), findsNothing);
 
-        // Action row & Recipes bar stay intact below the compact bar.
+        // Single action row with Pegar, Frecuentes and Recetas (no duplicate "+ Agregar").
         expect(find.text(AppStrings.pasteClipboardButton), findsOneWidget);
         expect(find.text(AppStrings.frequentButton), findsOneWidget);
-        expect(find.text(AppStrings.addItemsButton), findsOneWidget);
         expect(find.text(AppStrings.importRecipeButton), findsOneWidget);
+        expect(find.text(AppStrings.addItemsButton), findsNothing);
 
         // Tapping the left circular '+' button submits typed text cleanly.
         await tester.enterText(find.byType(TextField), '1 kg pan');

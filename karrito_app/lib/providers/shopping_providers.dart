@@ -1490,6 +1490,10 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     await _repo.updatePreferences(soundEnabled: enabled);
   }
 
+  Future<void> setEnterKeySubmits(bool enabled) async {
+    await _repo.updatePreferences(enterKeySubmits: enabled);
+  }
+
   Future<void> setVibrationEnabled(bool enabled) async {
     await _repo.updatePreferences(vibrationEnabled: enabled);
   }

@@ -73,17 +73,39 @@ class ItemTextParser {
     caseSensitive: false,
   );
   static final RegExp _fractionQtyPattern = RegExp(
-    r'^(\d+)\s*/\s*(\d+)(?:\s*(kg|kilos?|k|g|grs?|gramos?|l|lts?|litros?|ml|cc|docena|doc|paquetes?|paq))?(?:\s+de)?\s+(.+)$',
+    r'^(\d+)\s*/\s*(\d+)(?:\s*(kg|kilos?|k|g|grs?|gramos?|l|lts?|litros?|ml|cc|docena|doc|paquetes?|paq)\b\.?)?(?:\s+de)?\s+(.+)$',
     caseSensitive: false,
   );
   static final RegExp _numericQtyUnitPattern = RegExp(
-    r'^(\d+(?:[.,]\d+)?)\s*(?:x\s+)?(kg|kgs|kilos?|k|grs?|gramos?|g|lts?|litros?|l|ml|cc|u|un|uds?|unidades?|paquetes?|paq|atados?|cajas?|latas?|botellas?|bot|docenas?|doc|metros?|mts?|m|bl[ií]ster|tiras?)?\b(?:\s+de)?\s+(.+)$',
+    r'^(\d+(?:[.,]\d+)?)\s*(?:x\s+)?(?:(kg|kgs|kilos?|k|grs?|gramos?|g|lts?|litros?|l|ml|cc|u|un|uds?|unidades?|paquetes?|paq|atados?|cajas?|latas?|botellas?|bot|docenas?|doc|metros?|mts?|m|bl[ií]ster|tiras?)\b\.?)?(?:\s+de)?\s+(.+)$',
+    caseSensitive: false,
+  );
+  static final RegExp _trailingWeightUnitPattern = RegExp(
+    r'^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(kg|kgs|kilos?|grs?|gramos?|g)\b\.?$',
     caseSensitive: false,
   );
   static final RegExp _trailingXQtyPattern = RegExp(
     r'^(.+?)\s*[x×]\s*(\d+(?:[.,]\d+)?)$',
     caseSensitive: false,
   );
+  static final RegExp _explicitGramMentionPattern = RegExp(
+    r'(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*(?:grs?|gramos?|g)\b\.?',
+    caseSensitive: false,
+  );
+
+  /// Extrae cantidades escritas explícitamente en gramos (`100 grs`, `200 g`,
+  /// `500 gr`, `250 gramos`) dentro de [rawText] para evitar conversiones
+  /// indeseadas a kilos decimales.
+  static List<double> extractExplicitGramQuantities(String rawText) {
+    final values = <double>[];
+    for (final match in _explicitGramMentionPattern.allMatches(rawText)) {
+      final parsed = double.tryParse(match.group(1)!.replaceAll(',', '.'));
+      if (parsed != null && parsed > 0) {
+        values.add(parsed);
+      }
+    }
+    return values;
+  }
 
   /// Lowercase key without Spanish vowel accents (`áéíóúü` -> `aeiouu`) and
   /// collapsed spaces. Matches `local_learned_items.normalizedName`.
@@ -272,6 +294,9 @@ class ItemTextParser {
     final halfDozenMatch = _verbalHalfDozen.firstMatch(cleanedRaw);
     final fractionMatch = _fractionQtyPattern.firstMatch(cleanedRaw);
     final numericMatch = _numericQtyUnitPattern.firstMatch(cleanedRaw);
+    final trailingWeightMatch = _trailingWeightUnitPattern.firstMatch(
+      cleanedRaw,
+    );
     final trailingMatch = _trailingXQtyPattern.firstMatch(cleanedRaw);
 
     if (halfKiloMatch != null) {
@@ -298,6 +323,12 @@ class ItemTextParser {
       if (qty <= 0) qty = 1.0;
       unit = normalizeUnit(numericMatch.group(2));
       namePart = numericMatch.group(3)!.trim();
+    } else if (trailingWeightMatch != null) {
+      final rawNumber = trailingWeightMatch.group(2)!.replaceAll(',', '.');
+      qty = double.tryParse(rawNumber) ?? 1.0;
+      if (qty <= 0) qty = 1.0;
+      unit = normalizeUnit(trailingWeightMatch.group(3));
+      namePart = trailingWeightMatch.group(1)!.trim();
     } else if (trailingMatch != null) {
       final rawNumber = trailingMatch.group(2)!.replaceAll(',', '.');
       qty = double.tryParse(rawNumber) ?? 1.0;

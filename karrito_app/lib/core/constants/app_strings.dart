@@ -189,7 +189,7 @@ class AppStrings {
   // Empty state & list sections
   static const String emptyListTitle = 'Tu lista todavía está vacía';
   static const String emptyListBody =
-      'Escribí arriba lo que necesitás comprar, por ejemplo "pan, lavandina y foco led", y tocá Agregar.';
+      'Escribí arriba lo que necesitás comprar, por ejemplo "pan, lavandina y foco led", y tocá el botón +.';
   static String pendingCountBadge(int pending, int total) => '$pending/$total';
   static const String allCheckedInStore =
       'Ya tachaste todo lo de este comercio.';
@@ -440,6 +440,10 @@ class AppStrings {
   static const String settingsKeepScreenOnTitle = 'Mantener pantalla encendida';
   static const String settingsKeepScreenOnSubtitle =
       'Evita que el teléfono se bloquee mientras recorrés las góndolas.';
+  static const String settingsEnterKeySubmitsTitle =
+      'Tecla Enter agrega el producto';
+  static const String settingsEnterKeySubmitsSubtitle =
+      'Al desactivarlo, la tecla Enter inserta un salto de línea para escribir varios productos juntos.';
   static const String settingsSoundOnCheckTitle = 'Sonido al tachar';
   static const String settingsSoundOnCheckSubtitle =
       'Reproduce un pulso corto y limpio cuando tachás un producto.';

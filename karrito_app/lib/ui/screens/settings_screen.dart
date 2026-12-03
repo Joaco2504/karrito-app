@@ -97,6 +97,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         : StoreHierarchy.defaultCity;
     final currentTheme = prefs?.themeMode ?? 'system';
     final keepScreenOn = prefs?.keepScreenOn ?? true;
+    final enterKeySubmits = prefs?.enterKeySubmits ?? true;
     final soundEnabled = prefs?.soundEnabled ?? true;
     final vibrationEnabled = prefs?.vibrationEnabled ?? true;
     final remindersEnabled = prefs?.remindersEnabled ?? false;
@@ -635,6 +636,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _PreferenceToggleRow(
+                          switchKey: const ValueKey<String>(
+                            'settings_enter_key_submits_switch',
+                          ),
+                          icon: Icons.keyboard_return_rounded,
+                          iconBg: enterKeySubmits
+                              ? karritoColors.accentContainer
+                              : karritoColors.fieldSurface,
+                          iconColor: enterKeySubmits
+                              ? karritoColors.accentSoft
+                              : karritoColors.textSecondary,
+                          title: AppStrings.settingsEnterKeySubmitsTitle,
+                          subtitle: AppStrings.settingsEnterKeySubmitsSubtitle,
+                          value: enterKeySubmits,
+                          showActiveBadge: true,
+                          onChanged: controller.setEnterKeySubmits,
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Divider(height: 1),
+                        ),
+                        _PreferenceToggleRow(
                           icon: soundEnabled
                               ? Icons.volume_up_rounded
                               : Icons.volume_off_rounded,
@@ -935,6 +957,7 @@ class _PreferenceToggleRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.showActiveBadge = false,
+    this.switchKey,
   });
 
   final IconData icon;
@@ -945,6 +968,7 @@ class _PreferenceToggleRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool showActiveBadge;
+  final Key? switchKey;
 
   @override
   Widget build(BuildContext context) {
@@ -1009,7 +1033,7 @@ class _PreferenceToggleRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Switch(value: value, onChanged: onChanged),
+        Switch(key: switchKey, value: value, onChanged: onChanged),
       ],
     );
   }

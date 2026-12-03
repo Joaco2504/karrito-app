@@ -87,12 +87,12 @@ class _RecordingSoundService implements SoundFeedbackService {
 
 void main() {
   test(
-    'Drift schemaVersion 9 defaults sound, vibration, reminders, localDisplayName, plan, AI limits, and avatarChoice and persists updates',
+    'Drift schemaVersion 10 defaults sound, vibration, reminders, enterKeySubmits, localDisplayName, plan, AI limits, and avatarChoice and persists updates',
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 9);
+      expect(db.schemaVersion, 10);
 
       final repo = ShoppingRepository(
         db: db,
@@ -103,6 +103,7 @@ void main() {
       expect(initial.soundEnabled, isTrue);
       expect(initial.vibrationEnabled, isTrue);
       expect(initial.remindersEnabled, isFalse);
+      expect(initial.enterKeySubmits, isTrue);
       expect(initial.avatarChoice, 'avatar_1');
       expect(initial.googlePhotoUrl, isNull);
       expect(initial.localDisplayName, isNull);
@@ -111,6 +112,7 @@ void main() {
         soundEnabled: false,
         vibrationEnabled: false,
         remindersEnabled: true,
+        enterKeySubmits: false,
         avatarChoice: 'avatar_4',
         googlePhotoUrl: 'https://example.com/photo.jpg',
         localDisplayName: 'Sofi',
@@ -119,6 +121,7 @@ void main() {
       expect(updated.soundEnabled, isFalse);
       expect(updated.vibrationEnabled, isFalse);
       expect(updated.remindersEnabled, isTrue);
+      expect(updated.enterKeySubmits, isFalse);
       expect(updated.avatarChoice, 'avatar_4');
       expect(updated.googlePhotoUrl, 'https://example.com/photo.jpg');
       expect(updated.localDisplayName, 'Sofi');
@@ -127,6 +130,7 @@ void main() {
         soundEnabled: true,
         vibrationEnabled: true,
         remindersEnabled: false,
+        enterKeySubmits: true,
         clearGooglePhotoUrl: true,
         clearLocalDisplayName: true,
         avatarChoice: 'avatar_1',
@@ -135,6 +139,7 @@ void main() {
       expect(restored.soundEnabled, isTrue);
       expect(restored.vibrationEnabled, isTrue);
       expect(restored.remindersEnabled, isFalse);
+      expect(restored.enterKeySubmits, isTrue);
       expect(restored.googlePhotoUrl, isNull);
       expect(restored.localDisplayName, isNull);
       expect(restored.avatarChoice, 'avatar_1');

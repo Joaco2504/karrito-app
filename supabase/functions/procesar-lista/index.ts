@@ -177,7 +177,7 @@ const ITEM_BASE_PROPERTIES = {
   unit: {
     type: "string",
     description:
-      "Unidad corta en español: unidad, kg, g, litro, ml, paquete, bolsa, caja, blíster, docena, metro, lata, botella.",
+      "Unidad corta en español: unidad, kg, g, litro, ml, paquete, bolsa, caja, blíster, docena, metro, lata, botella. Si en una lista común el usuario escribe gramos (g, gr, grs, gramos), conservá siempre 'g' y el número original sin convertirlo a kg decimales.",
   },
   recipe_note: {
     type: "string",
@@ -249,6 +249,7 @@ Reglas de ortografía, abreviaturas y normalización (español argentino):
 2. Corregí ortografía, letras faltantes, acentos, palabras pegadas y escritura fonética antes de escribir clean_name, usando español argentino con mayúscula inicial y conservando marca o detalle útil si existe:
    - "aseite" -> "Aceite" ("aseite d girasol" -> "Aceite de girasol"), "leche descremda" -> "Leche descremada", "yerva" -> "Yerba mate", "torniyo" -> "Tornillos", "ibuprofno" -> "Ibuprofeno" ("ibuprofno 600" -> "Ibuprofeno 600 mg"), "salsa de tomat" -> "Puré de tomate", "sanaoria" -> "Zanahoria", "berengena" -> "Berenjena", "keso" -> "Queso", "sintaisladora" -> "Cinta aisladora".
 3. Interpretá abreviaturas y medidas cotidianas de Argentina con quantity > 0 y unit corta ("unidad", "kg", "g", "litro", "ml", "paquete", "bolsa", "caja", "blíster", "docena", "metro", "lata", "botella"):
+   - CONSERVÁ SIEMPRE los gramos ("g") y el número original cuando el usuario los indique en listas comunes (is_recipe=false); NUNCA los conviertas a kilos decimales ("100 grs de jamón" -> quantity: 100, unit: "g", "Jamón"; "200 g de queso" -> quantity: 200, unit: "g", "Queso"; "500 gr de carne picada" -> quantity: 500, unit: "g", "Carne picada"). Lo mismo aplica para mililitros ("500 ml de crema" -> quantity: 500, unit: "ml"). Usá "kg" solo cuando el usuario escriba kilos o fracciones de kilo.
    - "1/2k papa" -> 0.5 kg "Papa"; "2k d papa" -> 2 kg "Papa"; "1/2 de nalga para milanesa" -> 0.5 kg "Milanesas de nalga".
    - "2 doc d huevos" -> 2 docena "Huevos" (o 24 unidad); "1/4 queso cremoso" / "1/4 keso cremoso" -> 0.25 kg "Queso cremoso".
    - "2 cocas 2.25" -> 2 botella "Coca-Cola 2,25 L"; "pilas triple a" -> 1 paquete "Pilas AAA"; "rollo d cocina" -> 1 paquete "Rollo de cocina".
@@ -388,6 +389,51 @@ const SENSITIVE_OUTPUT_PATTERN =
 
 function hasSensitiveLeak(value: string): boolean {
   return SENSITIVE_OUTPUT_PATTERN.test(value);
+}
+
+function preserveExplicitGramsInItems(
+  items: ParsedShoppingItem[],
+  rawText: string,
+): ParsedShoppingItem[] {
+  if (!rawText || items.length === 0) return items;
+  const remainingGrams: number[] = [];
+  const gramRegex = /(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*(?:grs?|gramos?|g)\b\.?/gi;
+  let match: RegExpExecArray | null;
+  while ((match = gramRegex.exec(rawText)) !== null) {
+    const parsed = Number(match[1].replace(",", "."));
+    if (Number.isFinite(parsed) && parsed > 0) {
+      remainingGrams.push(parsed);
+    }
+  }
+  if (remainingGrams.length === 0) return items;
+
+  const consume = (grams: number): number | null => {
+    const idx = remainingGrams.findIndex((v) => Math.abs(v - grams) < 0.5);
+    if (idx < 0) return null;
+    return remainingGrams.splice(idx, 1)[0];
+  };
+
+  for (const item of items) {
+    if (item.unit.toLowerCase() === "g") {
+      consume(item.quantity);
+    }
+  }
+
+  return items.map((item) => {
+    if (item.unit.toLowerCase() !== "kg" || item.quantity <= 0) {
+      return item;
+    }
+    const asGrams = item.quantity * 1000;
+    const matched = consume(asGrams);
+    if (matched !== null) {
+      return {
+        ...item,
+        quantity: matched,
+        unit: "g",
+      };
+    }
+    return item;
+  });
 }
 
 function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
@@ -1016,7 +1062,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const parsed = JSON.parse(rawText) as { items?: unknown };
-    items = sanitizeItems(parsed?.items);
+    const sanitizedItems = sanitizeItems(parsed?.items);
+    items = !isRecipe && text
+      ? preserveExplicitGramsInItems(sanitizedItems, text)
+      : sanitizedItems;
   } catch (err) {
     console.error("Gemini processing error:", err);
     return jsonResponse(
