@@ -688,7 +688,7 @@ void main() {
     );
 
     testWidgets(
-      'ShoppingListScreen shows X/Y disponibles without IA copy or auto_awesome sparkle icon',
+      'ShoppingListScreen renders compact input bar without IA copy, X/Y counters, or auto_awesome sparkle icon',
       (tester) async {
         expect(AppStrings.aiUsageAvailableLabel(50, 50), '50/50 disponibles');
         expect(AppStrings.aiUsageAvailableLabel(3, 3).contains('IA'), isFalse);
@@ -735,7 +735,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
 
-        expect(find.text('3/3 disponibles'), findsOneWidget);
+        expect(find.text(AppStrings.inputHint), findsOneWidget);
+        expect(find.text('3/3 disponibles'), findsNothing);
         expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
 
         await tester.pumpWidget(const SizedBox.shrink());

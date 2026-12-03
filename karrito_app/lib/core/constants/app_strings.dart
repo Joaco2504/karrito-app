@@ -80,8 +80,7 @@ class AppStrings {
   static String leaveSharedListConfirmBody(String title) =>
       'Vas a salir de la lista compartida "$title". Podés volver a entrar después con el código.';
 
-  static const String inputHint =
-      'Escribí o pegá lo que te falta (ej: 2 kg de papa, leche, 10 tornillos)';
+  static const String inputHint = 'Agregar un producto…';
   static const String addItemsButton = 'Agregar';
   static const String pasteClipboardButton = 'Pegar';
   static const String clipboardEmptyNotice =
@@ -207,6 +206,10 @@ class AppStrings {
   static const String itemAisleLabel = 'Pasillo';
   static const String selectCityTitle = 'Elegí tu localidad';
   static const String selectUnitTitle = 'Elegí la unidad';
+  static const String unitGroupWeight = 'Peso';
+  static const String unitGroupVolume = 'Volumen';
+  static const String unitGroupPresentation = 'Presentación';
+  static const String otherPresentationChip = 'Otra presentación';
   static const String selectStoreTitle = 'Elegí el comercio';
   static const String selectAisleTitle = 'Elegí el pasillo';
   static const String saveShortButton = 'Guardar';
@@ -579,6 +582,10 @@ class AppStrings {
   static const String galleryPermissionTitle = 'Permiso de galería desactivado';
   static const String galleryPermissionBody =
       'Para elegir capturas o fotos guardadas, habilitá el permiso de fotos desde los ajustes de la aplicación.';
+  static const String microphonePermissionTitle =
+      'Permiso de micrófono desactivado';
+  static const String microphonePermissionBody =
+      'Para dictar productos por voz, habilitá el permiso de micrófono desde los ajustes de la aplicación.';
   static const String openAppSettingsButton = 'Abrir ajustes';
   static const String notNowButton = 'Ahora no';
   static const String proMediaOfflineError =

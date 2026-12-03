@@ -131,13 +131,19 @@ class _ChefHatPainter extends CustomPainter {
 
 /// Bottom sheet for Pro voice dictation (M4A/AAC 48 kbps, <= 60s, <= 500 KB).
 class VoiceDictationSheet extends StatefulWidget {
-  const VoiceDictationSheet({required this.mediaService, super.key});
+  const VoiceDictationSheet({
+    required this.mediaService,
+    this.onOpenAppSettings,
+    super.key,
+  });
 
   final MediaCaptureService mediaService;
+  final Future<bool> Function()? onOpenAppSettings;
 
   static Future<EncodedVoicePayload?> show({
     required BuildContext context,
     required MediaCaptureService mediaService,
+    Future<bool> Function()? onOpenAppSettings,
   }) {
     return showModalBottomSheet<EncodedVoicePayload>(
       context: context,
@@ -146,7 +152,10 @@ class VoiceDictationSheet extends StatefulWidget {
       showDragHandle: true,
       isDismissible: false,
       enableDrag: false,
-      builder: (_) => VoiceDictationSheet(mediaService: mediaService),
+      builder: (_) => VoiceDictationSheet(
+        mediaService: mediaService,
+        onOpenAppSettings: onOpenAppSettings,
+      ),
     );
   }
 
@@ -159,6 +168,7 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
   int _elapsedSeconds = 0;
   bool _isRecording = false;
   bool _isStopping = false;
+  bool _isPermissionPermanentlyDenied = false;
   String? _errorText;
 
   @override
@@ -178,8 +188,13 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
 
   Future<void> _startRecording() async {
     try {
-      await widget.mediaService.startVoiceRecording();
+      final started = await widget.mediaService.startVoiceRecording();
       if (!mounted) return;
+      if (!started) {
+        // El usuario presionó Atrás o rechazó el permiso una vez: cerrar en silencio.
+        Navigator.of(context).pop();
+        return;
+      }
       setState(() => _isRecording = true);
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
         if (!mounted) {
@@ -191,6 +206,37 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
           unawaited(_finishAndSend());
         }
       });
+    } on MicrophonePermissionDeniedException catch (e) {
+      if (!mounted) return;
+      if (!e.isPermanentlyDenied) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _isPermissionPermanentlyDenied = true;
+        _errorText = null;
+      });
+    } on PlatformException catch (e, stack) {
+      if (KarritoMediaCaptureService.isMicrophonePermissionPlatformException(
+        e,
+      )) {
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+      final resolved = ErrorReporterService.instance.recordAndReport(
+        e,
+        context: KarritoErrorContext.voice,
+        action: 'startVoiceRecording',
+        explicitCode: KarritoErrorCatalog.lst02,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        setState(
+          () => _errorText = '${resolved.userMessage} (${resolved.code})',
+        );
+      }
     } on MediaGuardException catch (e, stack) {
       final resolved = ErrorReporterService.instance.recordAndReport(
         e,
@@ -298,6 +344,83 @@ class _VoiceDictationSheetState extends State<VoiceDictationSheet> {
     final theme = Theme.of(context);
     final karritoColors = theme.extension<KarritoColors>()!;
     final bottomInset = karritoBottomSafeInset(context);
+
+    if (_isPermissionPermanentlyDenied) {
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: karritoColors.accentContainer,
+                  border: Border.all(
+                    color: karritoColors.accent.withValues(alpha: 0.4),
+                    width: 1.5,
+                  ),
+                ),
+                child: Icon(
+                  Icons.mic_off_rounded,
+                  size: 32,
+                  color: karritoColors.accentSoft,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              AppStrings.microphonePermissionTitle,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.microphonePermissionBody,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: karritoColors.textSecondary,
+                height: 1.38,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text(AppStrings.notNowButton),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: KarritoBounceButton(
+                    child: FilledButton(
+                      onPressed: () async {
+                        final opener =
+                            widget.onOpenAppSettings ??
+                            KarritoMediaCaptureService
+                                .openAppPermissionSettings;
+                        if (mounted) {
+                          Navigator.of(context).pop();
+                        }
+                        await opener();
+                      },
+                      child: const Text(AppStrings.openAppSettingsButton),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),

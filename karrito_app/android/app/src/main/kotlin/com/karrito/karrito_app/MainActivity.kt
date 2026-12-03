@@ -40,15 +40,17 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun resolveMediaPermission(source: String): Pair<String, String> {
-        return if (source == "gallery") {
-            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Manifest.permission.READ_MEDIA_IMAGES
-            } else {
-                Manifest.permission.READ_EXTERNAL_STORAGE
+        return when (source) {
+            "gallery" -> {
+                val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Manifest.permission.READ_MEDIA_IMAGES
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+                permission to "gallery_denied_once"
             }
-            permission to "gallery_denied_once"
-        } else {
-            Manifest.permission.CAMERA to "camera_denied_once"
+            "microphone" -> Manifest.permission.RECORD_AUDIO to "microphone_denied_once"
+            else -> Manifest.permission.CAMERA to "camera_denied_once"
         }
     }
 

@@ -38,6 +38,23 @@ class MediaPermissionDeniedException implements Exception {
       'MediaPermissionDeniedException(source: $source, isPermanentlyDenied: $isPermanentlyDenied)';
 }
 
+/// Señala que el permiso nativo de micrófono fue rechazado o quedó bloqueado
+/// de forma permanente en Android/iOS.
+///
+/// No extiende [MediaGuardException] y nunca debe disparar `KRT-LST-02` ni
+/// enviarse a Discord.
+class MicrophonePermissionDeniedException implements Exception {
+  const MicrophonePermissionDeniedException({
+    required this.isPermanentlyDenied,
+  });
+
+  final bool isPermanentlyDenied;
+
+  @override
+  String toString() =>
+      'MicrophonePermissionDeniedException(isPermanentlyDenied: $isPermanentlyDenied)';
+}
+
 class EncodedVoicePayload {
   const EncodedVoicePayload({
     required this.base64Data,
@@ -85,11 +102,18 @@ class KarritoMediaCaptureService implements MediaCaptureService {
     ImagePicker? picker,
     Future<bool> Function(ImageSource source)? checkPermanentlyDenied,
     Future<void> Function(ImageSource source)? clearDeniedFlag,
+    Future<bool> Function()? checkMicrophonePermanentlyDenied,
+    Future<void> Function()? clearMicrophoneDeniedFlag,
   }) : _injectedRecorder = recorder,
        _picker = picker ?? ImagePicker(),
        _checkPermanentlyDenied =
            checkPermanentlyDenied ?? _defaultCheckPermanentlyDenied,
-       _clearDeniedFlag = clearDeniedFlag ?? _defaultClearDeniedFlag;
+       _clearDeniedFlag = clearDeniedFlag ?? _defaultClearDeniedFlag,
+       _checkMicrophonePermanentlyDenied =
+           checkMicrophonePermanentlyDenied ??
+           _defaultCheckMicrophonePermanentlyDenied,
+       _clearMicrophoneDeniedFlag =
+           clearMicrophoneDeniedFlag ?? _defaultClearMicrophoneDeniedFlag;
 
   static const MethodChannel _diagnosticsChannel = MethodChannel(
     'com.karrito.app/diagnostics',
@@ -100,6 +124,8 @@ class KarritoMediaCaptureService implements MediaCaptureService {
   final ImagePicker _picker;
   final Future<bool> Function(ImageSource source) _checkPermanentlyDenied;
   final Future<void> Function(ImageSource source) _clearDeniedFlag;
+  final Future<bool> Function() _checkMicrophonePermanentlyDenied;
+  final Future<void> Function() _clearMicrophoneDeniedFlag;
   String? _currentRecordingPath;
 
   AudioRecorder get _audioRecorder =>
@@ -129,6 +155,18 @@ class KarritoMediaCaptureService implements MediaCaptureService {
         code == 'photo_access_restricted';
   }
 
+  /// Devuelve `true` si el error es un `PlatformException` relacionado con el
+  /// rechazo o cancelación del permiso de micrófono.
+  static bool isMicrophonePermissionPlatformException(Object error) {
+    if (error is! PlatformException) return false;
+    final combined = '${error.code} ${error.message ?? ''}'.toLowerCase();
+    return combined.contains('microphone') ||
+        combined.contains('record_audio') ||
+        combined.contains('audio_access_denied') ||
+        combined.contains('permission_denied') ||
+        combined.contains('permission');
+  }
+
   static Future<bool> _defaultCheckPermanentlyDenied(ImageSource source) async {
     try {
       final result = await _diagnosticsChannel.invokeMethod<bool>(
@@ -150,6 +188,29 @@ class KarritoMediaCaptureService implements MediaCaptureService {
         <String, String>{
           'source': source == ImageSource.gallery ? 'gallery' : 'camera',
         },
+      );
+    } catch (_) {
+      // Ignorar fuera de Android o en pruebas sin canal nativo.
+    }
+  }
+
+  static Future<bool> _defaultCheckMicrophonePermanentlyDenied() async {
+    try {
+      final result = await _diagnosticsChannel.invokeMethod<bool>(
+        'checkMediaPermissionPermanentlyDenied',
+        const <String, String>{'source': 'microphone'},
+      );
+      return result ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _defaultClearMicrophoneDeniedFlag() async {
+    try {
+      await _diagnosticsChannel.invokeMethod<bool>(
+        'clearMediaPermissionDeniedFlag',
+        const <String, String>{'source': 'microphone'},
       );
     } catch (_) {
       // Ignorar fuera de Android o en pruebas sin canal nativo.
@@ -202,27 +263,56 @@ class KarritoMediaCaptureService implements MediaCaptureService {
   @override
   Future<bool> startVoiceRecording() async {
     final recorder = _audioRecorder;
-    final allowed = await recorder.hasPermission();
-    if (!allowed) {
-      throw const MediaGuardException(
-        'Necesitamos permiso de micrófono para dictar productos. Habilitalo en los ajustes de tu teléfono.',
-      );
+    bool allowed;
+    try {
+      allowed = await recorder.hasPermission();
+    } on PlatformException catch (e) {
+      if (isMicrophonePermissionPlatformException(e)) {
+        allowed = false;
+      } else {
+        rethrow;
+      }
     }
+    if (!allowed) {
+      final permanentlyDenied = await _checkMicrophonePermanentlyDenied();
+      if (permanentlyDenied) {
+        throw const MicrophonePermissionDeniedException(
+          isPermanentlyDenied: true,
+        );
+      }
+      // El usuario presionó Atrás o rechazó una vez: cancelar en silencio sin KRT-LST-02.
+      return false;
+    }
+    unawaited(_clearMicrophoneDeniedFlag());
 
     final tempDir = await getTemporaryDirectory();
     final path =
         '${tempDir.path}${Platform.pathSeparator}karrito_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
     _currentRecordingPath = path;
 
-    await recorder.start(
-      const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: MonetizationConfig.voiceBitRateBps,
-        sampleRate: MonetizationConfig.voiceSampleRateHz,
-        numChannels: 1,
-      ),
-      path: path,
-    );
+    try {
+      await recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: MonetizationConfig.voiceBitRateBps,
+          sampleRate: MonetizationConfig.voiceSampleRateHz,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+    } on PlatformException catch (e) {
+      _currentRecordingPath = null;
+      if (isMicrophonePermissionPlatformException(e)) {
+        final permanentlyDenied = await _checkMicrophonePermanentlyDenied();
+        if (permanentlyDenied) {
+          throw const MicrophonePermissionDeniedException(
+            isPermanentlyDenied: true,
+          );
+        }
+        return false;
+      }
+      rethrow;
+    }
     return true;
   }
 

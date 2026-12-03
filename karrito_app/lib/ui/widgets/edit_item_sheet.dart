@@ -11,6 +11,115 @@ import 'karrito_asset_icon.dart';
 import 'karrito_bounce_button.dart';
 import 'karrito_selector_field.dart';
 
+/// Familias de medida usadas en el editor de producto para agrupar chips
+/// rápidos y secciones del modal «Elegí la unidad».
+enum KarritoUnitFamily { weight, volume, presentation }
+
+class KarritoUnitGroupSection {
+  const KarritoUnitGroupSection({
+    required this.family,
+    required this.title,
+    required this.units,
+  });
+
+  final KarritoUnitFamily family;
+  final String title;
+  final List<String> units;
+}
+
+class KarritoUnitGroups {
+  KarritoUnitGroups._();
+
+  static const List<String> weightUnits = <String>['kg', 'g'];
+  static const List<String> volumeUnits = <String>['l', 'ml'];
+  static const List<String> presentationUnits = <String>[
+    'u',
+    'paquete',
+    'caja',
+    'lata',
+    'botella',
+  ];
+
+  static KarritoUnitFamily familyFor(String rawUnit) {
+    final normalized = rawUnit.trim().toLowerCase();
+    switch (normalized) {
+      case 'kg':
+      case 'kgs':
+      case 'kilo':
+      case 'kilos':
+      case 'g':
+      case 'gr':
+      case 'grs':
+      case 'gramo':
+      case 'gramos':
+        return KarritoUnitFamily.weight;
+      case 'l':
+      case 'lt':
+      case 'lts':
+      case 'litro':
+      case 'litros':
+      case 'ml':
+      case 'cc':
+        return KarritoUnitFamily.volume;
+      default:
+        return KarritoUnitFamily.presentation;
+    }
+  }
+
+  static List<String> _unitsForFamily(
+    KarritoUnitFamily family,
+    String currentUnit,
+  ) {
+    final base = switch (family) {
+      KarritoUnitFamily.weight => weightUnits,
+      KarritoUnitFamily.volume => volumeUnits,
+      KarritoUnitFamily.presentation => presentationUnits,
+    };
+    final result = List<String>.from(base);
+    final trimmed = currentUnit.trim();
+    if (trimmed.isNotEmpty &&
+        familyFor(trimmed) == family &&
+        !result.contains(trimmed)) {
+      result.add(trimmed);
+    }
+    return result;
+  }
+
+  /// Devuelve únicamente las unidades de la misma familia que [currentUnit]
+  /// para mostrar en la fila de chips rápidos debajo de Cantidad y Unidad.
+  static List<String> quickUnitsFor(String currentUnit) {
+    return _unitsForFamily(familyFor(currentUnit), currentUnit);
+  }
+
+  /// Devuelve las 3 secciones (`Peso`, `Volumen`, `Presentación`) priorizando
+  /// arriba la familia de [currentUnit].
+  static List<KarritoUnitGroupSection> orderedSectionsFor(String currentUnit) {
+    final currentFamily = familyFor(currentUnit);
+    final canonicalOrder = <KarritoUnitFamily>[
+      KarritoUnitFamily.weight,
+      KarritoUnitFamily.volume,
+      KarritoUnitFamily.presentation,
+    ];
+    final prioritized = <KarritoUnitFamily>[
+      currentFamily,
+      ...canonicalOrder.where((f) => f != currentFamily),
+    ];
+
+    return prioritized.map((family) {
+      final title = switch (family) {
+        KarritoUnitFamily.weight => AppStrings.unitGroupWeight,
+        KarritoUnitFamily.volume => AppStrings.unitGroupVolume,
+        KarritoUnitFamily.presentation => AppStrings.unitGroupPresentation,
+      };
+      return KarritoUnitGroupSection(
+        family: family,
+        title: title,
+        units: _unitsForFamily(family, currentUnit),
+      );
+    }).toList();
+  }
+}
+
 class EditItemResult {
   const EditItemResult.save({
     required this.cleanName,
@@ -72,14 +181,6 @@ class EditItemBottomSheet extends StatefulWidget {
 }
 
 class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
-  static const List<String> _quickUnits = <String>[
-    'u',
-    'kg',
-    'g',
-    'l',
-    'paquete',
-  ];
-
   late final TextEditingController _nameController;
   late final TextEditingController _qtyController;
   late final TextEditingController _priceController;
@@ -116,9 +217,166 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
     super.dispose();
   }
 
-  List<String> _unitOptions() {
-    final set = <String>{...StoreHierarchy.commonUnits, _selectedUnit};
-    return set.toList();
+  Future<void> _openGroupedUnitPicker() async {
+    final sections = KarritoUnitGroups.orderedSectionsFor(_selectedUnit);
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final colorScheme = theme.colorScheme;
+        final karritoColors = theme.extension<KarritoColors>()!;
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.76;
+        final bottomInset = karritoBottomSafeInset(sheetContext);
+
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 22 + bottomInset),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                  child: Text(
+                    AppStrings.selectUnitTitle,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (var s = 0; s < sections.length; s++) ...[
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            4,
+                            s == 0 ? 0 : 14,
+                            4,
+                            8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                switch (sections[s].family) {
+                                  KarritoUnitFamily.weight =>
+                                    Icons.scale_rounded,
+                                  KarritoUnitFamily.volume =>
+                                    Icons.water_drop_outlined,
+                                  KarritoUnitFamily.presentation =>
+                                    Icons.inventory_2_outlined,
+                                },
+                                size: 15,
+                                color: karritoColors.accentSoft,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                sections[s].title,
+                                key: ValueKey<String>(
+                                  'unit_section_header::${sections[s].title}',
+                                ),
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: karritoColors.textSecondary,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final unit in sections[s].units) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Material(
+                              color: unit == _selectedUnit
+                                  ? karritoColors.completedContainer
+                                  : karritoColors.fieldSurface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                side: BorderSide(
+                                  color: unit == _selectedUnit
+                                      ? karritoColors.completed.withValues(
+                                          alpha: 0.6,
+                                        )
+                                      : karritoColors.border,
+                                  width: unit == _selectedUnit ? 1.4 : 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () =>
+                                    Navigator.of(sheetContext).pop(unit),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 50,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            unit,
+                                            style: theme.textTheme.bodyLarge
+                                                ?.copyWith(
+                                                  fontWeight:
+                                                      unit == _selectedUnit
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: unit == _selectedUnit
+                                                      ? karritoColors
+                                                            .onCompletedContainer
+                                                      : colorScheme.onSurface,
+                                                ),
+                                          ),
+                                        ),
+                                        if (unit == _selectedUnit) ...[
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            width: 26,
+                                            height: 26,
+                                            decoration: BoxDecoration(
+                                              color: karritoColors.lime,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              Icons.check_rounded,
+                                              color: karritoColors.onLime,
+                                              size: 16,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected != null && selected != _selectedUnit && mounted) {
+      setState(() => _selectedUnit = selected);
+    }
   }
 
   List<String> _aisleOptions(String store) {
@@ -422,57 +680,151 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
                         const SizedBox(width: 12),
                         Expanded(
                           flex: 2,
-                          child: KarritoSelectorField<String>(
-                            label: AppStrings.itemUnitLabel,
-                            sheetTitle: AppStrings.selectUnitTitle,
-                            value: _selectedUnit,
-                            options: _unitOptions(),
-                            onChanged: (value) {
-                              setState(() => _selectedUnit = value);
-                            },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const KarritoFieldLabel(AppStrings.itemUnitLabel),
+                              const SizedBox(height: 6),
+                              Semantics(
+                                button: true,
+                                label: AppStrings.itemUnitLabel,
+                                value: _selectedUnit,
+                                child: Material(
+                                  key: const ValueKey<String>(
+                                    'edit_item_unit_selector',
+                                  ),
+                                  color: karritoColors.fieldSurface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: BorderSide(
+                                      color: karritoColors.border,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: _openGroupedUnitPicker,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 11,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _selectedUnit,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.bodyLarge
+                                                    ?.copyWith(
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color:
+                                                          colorScheme.onSurface,
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Icon(
+                                              Icons.keyboard_arrow_down_rounded,
+                                              size: 22,
+                                              color: karritoColors.accentSoft,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Wrap(
+                      key: const ValueKey<String>('edit_item_quick_units_wrap'),
                       spacing: 6,
                       runSpacing: 6,
-                      children: _quickUnits.map((unit) {
-                        final active = _selectedUnit == unit;
-                        return ChoiceChip(
-                          avatar: active
-                              ? Icon(
-                                  Icons.scale_rounded,
-                                  size: 14,
-                                  color: karritoColors.onAccent,
-                                )
-                              : null,
+                      children: [
+                        for (final unit in KarritoUnitGroups.quickUnitsFor(
+                          _selectedUnit,
+                        ))
+                          ChoiceChip(
+                            key: ValueKey<String>('quick_unit_chip::$unit'),
+                            avatar: _selectedUnit == unit
+                                ? Icon(
+                                    switch (KarritoUnitGroups.familyFor(unit)) {
+                                      KarritoUnitFamily.weight =>
+                                        Icons.scale_rounded,
+                                      KarritoUnitFamily.volume =>
+                                        Icons.water_drop_outlined,
+                                      KarritoUnitFamily.presentation =>
+                                        Icons.inventory_2_outlined,
+                                    },
+                                    size: 14,
+                                    color: karritoColors.onAccent,
+                                  )
+                                : null,
+                            label: Text(
+                              unit,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: _selectedUnit == unit
+                                    ? karritoColors.onAccent
+                                    : karritoColors.textSecondary,
+                              ),
+                            ),
+                            selected: _selectedUnit == unit,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: karritoColors.fieldSurface,
+                            selectedColor: karritoColors.accent,
+                            shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: _selectedUnit == unit
+                                  ? karritoColors.accent
+                                  : karritoColors.border,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _selectedUnit = unit),
+                          ),
+                        ActionChip(
+                          key: const ValueKey<String>(
+                            'other_presentation_chip',
+                          ),
+                          avatar: Icon(
+                            Icons.tune_rounded,
+                            size: 14,
+                            color: karritoColors.accentSoft,
+                          ),
                           label: Text(
-                            unit,
+                            AppStrings.otherPresentationChip,
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color: active
-                                  ? karritoColors.onAccent
-                                  : karritoColors.textSecondary,
+                              color: karritoColors.accentSoft,
                             ),
                           ),
-                          selected: active,
-                          showCheckmark: false,
                           visualDensity: VisualDensity.compact,
-                          backgroundColor: karritoColors.fieldSurface,
-                          selectedColor: karritoColors.accent,
+                          backgroundColor: Colors.transparent,
                           shape: const StadiumBorder(),
                           side: BorderSide(
-                            color: active
-                                ? karritoColors.accent
-                                : karritoColors.border,
+                            color: karritoColors.border,
+                            width: 1,
                           ),
-                          onSelected: (_) =>
-                              setState(() => _selectedUnit = unit),
-                        );
-                      }).toList(),
+                          onPressed: _openGroupedUnitPicker,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     KarritoSelectorField<String>(

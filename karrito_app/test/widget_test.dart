@@ -509,8 +509,16 @@ void main() {
       expect(prefsAfterToggle.onboardingCompleted, isTrue);
       expect(prefsAfterToggle.localDisplayName, 'Sofi');
 
-      // Add mixed items via smart input bar & verify discreet AI usage indicator decrements.
-      expect(find.text(AppStrings.aiUsageAvailableLabel(3, 3)), findsOneWidget);
+      // Add mixed items via compact horizontal input bar (no X/Y or char counter clutter).
+      expect(find.text(AppStrings.inputHint), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('ai_usage_indicator')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('ai_char_counter')),
+        findsNothing,
+      );
       await tester.enterText(
         find.byType(TextField),
         '2 kg de papa, 1 l leche, 1 caja ibuprofeno',
@@ -519,7 +527,10 @@ void main() {
       await tester.pumpAndSettle();
       final aiCallsAfterInput = ai.callCount;
       expect(aiCallsAfterInput, 1);
-      expect(find.text(AppStrings.aiUsageAvailableLabel(2, 3)), findsOneWidget);
+      final prefsAfterAi = await (db.select(
+        db.localPreferences,
+      )..where((t) => t.id.equals(1))).getSingle();
+      expect(prefsAfterAi.dailyAiCount, 1);
 
       expect(find.text('Supermercado (2/2)'), findsOneWidget);
       expect(find.text('Farmacia (1/1)'), findsOneWidget);
@@ -1130,11 +1141,19 @@ void main() {
         find.byKey(const ValueKey<String>('smart_input_container')),
       );
       final inputDeco = inputContainer.decoration! as BoxDecoration;
-      expect(inputDeco.borderRadius, BorderRadius.circular(20));
+      expect(inputDeco.borderRadius, BorderRadius.circular(36));
+      final inputBarRect = tester.getRect(
+        find.byKey(const ValueKey<String>('smart_input_container')),
+      );
+      expect(inputBarRect.height, inInclusiveRange(64.0, 76.0));
+      expect(
+        find.byKey(const ValueKey<String>('compact_input_add_button')),
+        findsOneWidget,
+      );
 
       final smartTextField = tester.widget<TextField>(find.byType(TextField));
-      expect(smartTextField.minLines, 2);
-      expect(smartTextField.maxLines, 3);
+      expect(smartTextField.maxLines, 1);
+      expect(smartTextField.decoration?.hintText, 'Agregar un producto…');
 
       final pasteRect = tester.getRect(
         find.text(AppStrings.pasteClipboardButton),
@@ -1364,7 +1383,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(AppStrings.aiUsageAvailableLabel(0, 3)), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('ai_usage_indicator')),
+        findsNothing,
+      );
       await tester.enterText(find.byType(TextField), 'desodorante de piso');
       await tester.tap(find.text(AppStrings.addItemsButton));
       await tester.pumpAndSettle();

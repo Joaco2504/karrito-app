@@ -8,6 +8,7 @@ import '../../core/constants/app_strings.dart';
 import '../../core/constants/store_hierarchy.dart';
 import '../../core/errors/karrito_error_catalog.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/store_visuals.dart';
 import '../../data/local/app_database.dart';
 import '../../data/services/ads_cascade_service.dart';
 import '../../data/services/media_capture_service.dart';
@@ -250,7 +251,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
 
   Future<void> _handlePasteClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final pasted = data?.text?.trim() ?? '';
+    final rawPasted = data?.text?.trim() ?? '';
+    final pasted = rawPasted.replaceAll(RegExp(r'\s*\r?\n+\s*'), ', ');
     if (!mounted) return;
     if (pasted.isEmpty) {
       KarritoToast.show(
@@ -494,7 +496,6 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final isOnline = ref.watch(isOnlineProvider);
     final pendingAiCount =
         ref.watch(activeListPendingAiCountProvider).value ?? 0;
-    final aiUsage = ref.watch(aiUsageSnapshotProvider);
     final bannerDecision = ref.watch(activeBannerDecisionProvider);
     final hasBottomAdSlot = bannerDecision.source != AdSlotSource.none;
 
@@ -562,10 +563,10 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       1.0,
       1.45,
     );
-    final inputBoxHeight = 86.0 * textScale;
+    final compactInputHeight = (66.0 * textScale).clamp(64.0, 76.0);
     final slBottomHeight =
         (activeList != null ? (6.0 + 38.0 * textScale) : 0.0) +
-        (64.0 + inputBoxHeight + (106.0 * textScale)) +
+        (36.0 + compactInputHeight + (82.0 * textScale)) +
         (sortedStores.isNotEmpty ? (6.0 + 44.0 * textScale) : 0.0);
 
     Widget wrapMaxWidth(Widget child) {
@@ -870,581 +871,485 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
-                                  6,
+                                  8,
                                   16,
                                   8,
                                 ),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? karritoColors.aisleCardSurface
-                                        : colorScheme.surface,
-                                    borderRadius: BorderRadius.circular(26),
-                                    border: Border.all(
-                                      color: karritoColors.border,
-                                      width: 1,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: karritoColors.shadowTint,
-                                        blurRadius: 18,
-                                        offset: const Offset(0, 6),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Container(
+                                      key: const ValueKey<String>(
+                                        'smart_input_container',
                                       ),
-                                    ],
-                                  ),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    10,
-                                    12,
-                                    10,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Container(
-                                        key: const ValueKey<String>(
-                                          'smart_input_container',
-                                        ),
-                                        constraints: BoxConstraints(
-                                          minHeight: 74 * textScale,
-                                          maxHeight: inputBoxHeight,
-                                        ),
-                                        decoration: BoxDecoration(
+                                      height: compactInputHeight,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF251B35)
+                                            : const Color(0xFFF2EBFF),
+                                        borderRadius: BorderRadius.circular(36),
+                                        border: Border.all(
                                           color: isDark
-                                              ? const Color(0xFF251D38)
-                                              : const Color(0xFFF2EFFB),
-                                          borderRadius: BorderRadius.circular(
-                                            20,
+                                              ? const Color(0xFF4B3D66)
+                                              : karritoColors.border,
+                                          width: 1.1,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: karritoColors.shadowTint,
+                                            blurRadius: 14,
+                                            offset: const Offset(0, 4),
                                           ),
-                                          border: Border.all(
-                                            color: karritoColors.border
-                                                .withValues(alpha: 0.8),
-                                          ),
-                                        ),
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
-                                        ),
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            Expanded(
-                                              child: TextField(
-                                                controller: _inputController,
-                                                focusNode: _inputFocusNode,
-                                                enabled: !uiState.isSubmitting,
-                                                minLines: 2,
-                                                maxLines: 3,
-                                                keyboardType:
-                                                    TextInputType.multiline,
-                                                textCapitalization:
-                                                    TextCapitalization
-                                                        .sentences,
-                                                style: theme
-                                                    .textTheme
-                                                    .bodyMedium
-                                                    ?.copyWith(height: 1.32),
-                                                decoration:
-                                                    const InputDecoration(
-                                                      hintText:
-                                                          AppStrings.inputHint,
-                                                      hintMaxLines: 2,
-                                                      filled: false,
-                                                      border: InputBorder.none,
-                                                      enabledBorder:
-                                                          InputBorder.none,
-                                                      focusedBorder:
-                                                          InputBorder.none,
-                                                      contentPadding:
-                                                          EdgeInsets.fromLTRB(
-                                                            16,
-                                                            14,
-                                                            8,
-                                                            14,
-                                                          ),
-                                                    ),
-                                              ),
-                                            ),
-                                            Container(
-                                              width: 1,
-                                              height: 30,
-                                              margin:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 2,
-                                                  ),
-                                              color: karritoColors.border
-                                                  .withValues(alpha: 0.75),
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip:
-                                                  AppStrings.voiceInputTooltip,
-                                              onPressed: uiState.isSubmitting
-                                                  ? null
-                                                  : _handleVoiceDictation,
-                                              icon: Icon(
-                                                Icons.mic_none_rounded,
-                                                size: 21,
-                                                color: isPro
-                                                    ? karritoColors.accentSoft
-                                                    : karritoColors
-                                                          .textSecondary,
-                                              ),
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip:
-                                                  AppStrings.scanPhotoTooltip,
-                                              onPressed: uiState.isSubmitting
-                                                  ? null
-                                                  : _handlePhotoScan,
-                                              icon: Icon(
-                                                Icons.photo_camera_outlined,
-                                                size: 20,
-                                                color: isPro
-                                                    ? karritoColors.accentSoft
-                                                    : karritoColors
-                                                          .textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 6),
-                                      ValueListenableBuilder<TextEditingValue>(
-                                        valueListenable: _inputController,
-                                        builder: (context, value, _) {
-                                          final charCount = value.text
-                                              .trim()
-                                              .length;
-                                          final overChars =
-                                              charCount > aiUsage.maxChars;
-                                          final isExhausted =
-                                              aiUsage.isLimitReached;
-                                          final statusColor = isExhausted
-                                              ? colorScheme.error
-                                              : karritoColors.textSecondary;
-                                          return SizedBox(
-                                            height: 20 * textScale,
-                                            child: Row(
-                                              children: [
-                                                Expanded(
-                                                  child: InkWell(
-                                                    key: const ValueKey<String>(
-                                                      'ai_usage_indicator',
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                    onTap:
-                                                        (isExhausted ||
-                                                            aiUsage.canUpgrade)
-                                                        ? () =>
-                                                              PlansScreen.open(
-                                                                context,
-                                                              )
-                                                        : null,
-                                                    child: Align(
-                                                      alignment:
-                                                          Alignment.centerLeft,
-                                                      child: Text(
-                                                        AppStrings.aiUsageAvailableLabel(
-                                                          aiUsage
-                                                              .remainingToday,
-                                                          aiUsage.dailyLimit,
-                                                        ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: theme
-                                                            .textTheme
-                                                            .labelSmall
-                                                            ?.copyWith(
-                                                              fontSize: 11,
-                                                              fontWeight:
-                                                                  isExhausted
-                                                                  ? FontWeight
-                                                                        .w800
-                                                                  : FontWeight
-                                                                        .w600,
-                                                              color:
-                                                                  statusColor,
-                                                              fontFeatures: const [
-                                                                FontFeature.tabularFigures(),
-                                                              ],
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  '$charCount/${aiUsage.maxChars}',
-                                                  key: const ValueKey<String>(
-                                                    'ai_char_counter',
-                                                  ),
-                                                  maxLines: 1,
-                                                  softWrap: false,
-                                                  style: theme
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        fontSize: 11,
-                                                        fontWeight: overChars
-                                                            ? FontWeight.w800
-                                                            : FontWeight.w600,
-                                                        color: overChars
-                                                            ? colorScheme.error
-                                                            : karritoColors
-                                                                  .textSecondary,
-                                                        fontFeatures: const [
-                                                          FontFeature.tabularFigures(),
-                                                        ],
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
+                                      padding: const EdgeInsets.fromLTRB(
+                                        10,
+                                        6,
+                                        8,
+                                        6,
                                       ),
-                                      const SizedBox(height: 6),
-                                      SizedBox(
-                                        height: 42 * textScale,
-                                        child: Row(
-                                          key: const ValueKey<String>(
-                                            'input_actions_row',
-                                          ),
-                                          children: [
-                                            Flexible(
-                                              flex: 3,
-                                              fit: FlexFit.tight,
-                                              child: KarritoBounceButton(
-                                                enabled: !uiState.isSubmitting,
-                                                child: TextButton(
-                                                  onPressed:
-                                                      uiState.isSubmitting
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          Semantics(
+                                            button: true,
+                                            label: AppStrings.addItemsButton,
+                                            child: KarritoBounceButton(
+                                              enabled: !uiState.isSubmitting,
+                                              child: Material(
+                                                key: const ValueKey<String>(
+                                                  'compact_input_add_button',
+                                                ),
+                                                color: const Color(0xFF873FE8),
+                                                shape: const CircleBorder(),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: InkWell(
+                                                  onTap: uiState.isSubmitting
                                                       ? null
-                                                      : _handlePasteClipboard,
-                                                  style: TextButton.styleFrom(
-                                                    backgroundColor: isDark
-                                                        ? const Color(
-                                                            0xFF251D38,
-                                                          )
-                                                        : const Color(
-                                                            0xFFF2EFFB,
-                                                          ),
-                                                    foregroundColor:
-                                                        karritoColors
-                                                            .accentSoft,
-                                                    minimumSize: const Size(
-                                                      0,
-                                                      40,
-                                                    ),
-                                                    shape:
-                                                        const StadiumBorder(),
-                                                    side: BorderSide(
-                                                      color:
-                                                          karritoColors.border,
-                                                    ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 6,
-                                                        ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    children: [
-                                                      Icon(
-                                                        Icons
-                                                            .content_paste_rounded,
-                                                        size: 16,
-                                                        color: karritoColors
-                                                            .accentSoft,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      const Flexible(
-                                                        child: FittedBox(
-                                                          fit: BoxFit.scaleDown,
-                                                          child: Text(
-                                                            AppStrings
-                                                                .pasteClipboardButton,
-                                                            maxLines: 1,
-                                                            softWrap: false,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              flex: 4,
-                                              fit: FlexFit.tight,
-                                              child: KarritoBounceButton(
-                                                child: TextButton(
-                                                  onPressed: _openFrequentItems,
-                                                  style: TextButton.styleFrom(
-                                                    backgroundColor:
-                                                        karritoColors
-                                                            .ctaContainer,
-                                                    foregroundColor:
-                                                        karritoColors
-                                                            .onCtaContainer,
-                                                    minimumSize: const Size(
-                                                      0,
-                                                      40,
-                                                    ),
-                                                    shape:
-                                                        const StadiumBorder(),
-                                                    side: BorderSide(
-                                                      color: karritoColors.cta
-                                                          .withValues(
-                                                            alpha: isDark
-                                                                ? 0.35
-                                                                : 0.25,
-                                                          ),
-                                                    ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 6,
-                                                        ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    children: [
-                                                      Icon(
-                                                        Icons
-                                                            .star_outline_rounded,
-                                                        size: 16,
-                                                        color:
-                                                            karritoColors.cta,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      const Flexible(
-                                                        child: FittedBox(
-                                                          fit: BoxFit.scaleDown,
-                                                          child: Text(
-                                                            AppStrings
-                                                                .frequentButton,
-                                                            maxLines: 1,
-                                                            softWrap: false,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              flex: 4,
-                                              fit: FlexFit.tight,
-                                              child: KarritoBounceButton(
-                                                enabled: !uiState.isSubmitting,
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: karritoColors.cta
-                                                            .withValues(
-                                                              alpha: isDark
-                                                                  ? 0.42
-                                                                  : 0.28,
-                                                            ),
-                                                        blurRadius: 12,
-                                                        offset: const Offset(
-                                                          0,
-                                                          3,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  child: FilledButton(
-                                                    onPressed:
-                                                        uiState.isSubmitting
-                                                        ? null
-                                                        : _submitInput,
-                                                    style: FilledButton.styleFrom(
-                                                      backgroundColor:
-                                                          karritoColors.cta,
-                                                      foregroundColor:
-                                                          karritoColors.onCta,
-                                                      shape:
-                                                          const StadiumBorder(),
-                                                      minimumSize: const Size(
-                                                        0,
-                                                        40,
-                                                      ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 10,
-                                                            vertical: 6,
-                                                          ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .center,
-                                                      children: [
-                                                        if (uiState
-                                                            .isSubmitting)
-                                                          SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child: CircularProgressIndicator(
-                                                              strokeWidth: 2,
+                                                      : _submitInput,
+                                                  child: SizedBox(
+                                                    width: 44,
+                                                    height: 44,
+                                                    child: Center(
+                                                      child:
+                                                          uiState.isSubmitting
+                                                          ? const SizedBox(
+                                                              width: 18,
+                                                              height: 18,
+                                                              child:
+                                                                  CircularProgressIndicator(
+                                                                    strokeWidth:
+                                                                        2,
+                                                                    color: Colors
+                                                                        .white,
+                                                                  ),
+                                                            )
+                                                          : const Icon(
+                                                              Icons.add_rounded,
+                                                              size: 24,
                                                               color:
-                                                                  karritoColors
-                                                                      .onCta,
+                                                                  Colors.white,
                                                             ),
-                                                          )
-                                                        else
-                                                          const Icon(
-                                                            Icons.add_rounded,
-                                                            size: 16,
-                                                          ),
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        const Flexible(
-                                                          child: FittedBox(
-                                                            fit: BoxFit
-                                                                .scaleDown,
-                                                            child: Text(
-                                                              AppStrings
-                                                                  .addItemsButton,
-                                                              maxLines: 1,
-                                                              softWrap: false,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
                                                     ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      KarritoBounceButton(
-                                        enabled: !uiState.isSubmitting,
-                                        child: Material(
-                                          color: karritoColors.accent,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              16,
-                                            ),
-                                            side: BorderSide(
-                                              color: recipesBorderColor,
-                                              width: 1.3,
                                             ),
                                           ),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            key: const ValueKey<String>(
-                                              'wide_recipes_button',
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _inputController,
+                                              focusNode: _inputFocusNode,
+                                              enabled: !uiState.isSubmitting,
+                                              maxLines: 1,
+                                              keyboardType: TextInputType.text,
+                                              textInputAction:
+                                                  TextInputAction.done,
+                                              textCapitalization:
+                                                  TextCapitalization.sentences,
+                                              onSubmitted: (_) =>
+                                                  _submitInput(),
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(height: 1.25),
+                                              decoration: const InputDecoration(
+                                                hintText: AppStrings.inputHint,
+                                                hintMaxLines: 1,
+                                                isDense: true,
+                                                filled: false,
+                                                border: InputBorder.none,
+                                                enabledBorder: InputBorder.none,
+                                                focusedBorder: InputBorder.none,
+                                                contentPadding:
+                                                    EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 12,
+                                                    ),
+                                              ),
                                             ),
-                                            onTap: uiState.isSubmitting
+                                          ),
+                                          Container(
+                                            width: 1,
+                                            height: 28,
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                            ),
+                                            color: isDark
+                                                ? const Color(0xFF4B3D66)
+                                                : karritoColors.border
+                                                      .withValues(alpha: 0.75),
+                                          ),
+                                          IconButton(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            tooltip:
+                                                AppStrings.voiceInputTooltip,
+                                            onPressed: uiState.isSubmitting
                                                 ? null
-                                                : _handleImportRecipe,
-                                            child: SizedBox(
-                                              height: 40 * textScale,
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 14,
-                                                    ),
-                                                child: Row(
-                                                  children: [
-                                                    KarritoChefHatIcon(
-                                                      size: 20,
-                                                      color: karritoColors
-                                                          .onAccent,
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    Text(
-                                                      AppStrings
-                                                          .importRecipeButton,
-                                                      style: theme
-                                                          .textTheme
-                                                          .titleSmall
-                                                          ?.copyWith(
-                                                            fontSize: 14.5,
-                                                            fontWeight:
-                                                                FontWeight.w800,
-                                                            color: karritoColors
-                                                                .onAccent,
-                                                          ),
-                                                    ),
-                                                    const Spacer(),
-                                                    if (!isPro)
-                                                      Container(
-                                                        margin:
-                                                            const EdgeInsets.only(
-                                                              right: 6,
-                                                            ),
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: 2,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: Colors.white
-                                                              .withValues(
-                                                                alpha: 0.18,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                999,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          'Pro',
-                                                          style: TextStyle(
-                                                            fontSize: 10.5,
-                                                            fontWeight:
-                                                                FontWeight.w800,
-                                                            color: karritoColors
-                                                                .onAccent,
-                                                          ),
-                                                        ),
+                                                : _handleVoiceDictation,
+                                            icon: Icon(
+                                              Icons.mic_none_rounded,
+                                              size: 21,
+                                              color: isPro
+                                                  ? karritoColors.accentSoft
+                                                  : karritoColors.textSecondary,
+                                            ),
+                                          ),
+                                          IconButton(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            tooltip:
+                                                AppStrings.scanPhotoTooltip,
+                                            onPressed: uiState.isSubmitting
+                                                ? null
+                                                : _handlePhotoScan,
+                                            icon: Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 20,
+                                              color: isPro
+                                                  ? karritoColors.accentSoft
+                                                  : karritoColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    SizedBox(
+                                      height: 42 * textScale,
+                                      child: Row(
+                                        key: const ValueKey<String>(
+                                          'input_actions_row',
+                                        ),
+                                        children: [
+                                          Flexible(
+                                            flex: 3,
+                                            fit: FlexFit.tight,
+                                            child: KarritoBounceButton(
+                                              enabled: !uiState.isSubmitting,
+                                              child: TextButton(
+                                                onPressed: uiState.isSubmitting
+                                                    ? null
+                                                    : _handlePasteClipboard,
+                                                style: TextButton.styleFrom(
+                                                  backgroundColor: isDark
+                                                      ? const Color(0xFF251D38)
+                                                      : const Color(0xFFF2EFFB),
+                                                  foregroundColor:
+                                                      karritoColors.accentSoft,
+                                                  minimumSize: const Size(
+                                                    0,
+                                                    40,
+                                                  ),
+                                                  shape: const StadiumBorder(),
+                                                  side: BorderSide(
+                                                    color: karritoColors.border,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 6,
                                                       ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
                                                     Icon(
                                                       Icons
-                                                          .chevron_right_rounded,
-                                                      size: 20,
+                                                          .content_paste_rounded,
+                                                      size: 16,
                                                       color: karritoColors
-                                                          .onAccent,
+                                                          .accentSoft,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    const Flexible(
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Text(
+                                                          AppStrings
+                                                              .pasteClipboardButton,
+                                                          maxLines: 1,
+                                                          softWrap: false,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ],
                                                 ),
                                               ),
                                             ),
                                           ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            flex: 4,
+                                            fit: FlexFit.tight,
+                                            child: KarritoBounceButton(
+                                              child: TextButton(
+                                                onPressed: _openFrequentItems,
+                                                style: TextButton.styleFrom(
+                                                  backgroundColor: karritoColors
+                                                      .ctaContainer,
+                                                  foregroundColor: karritoColors
+                                                      .onCtaContainer,
+                                                  minimumSize: const Size(
+                                                    0,
+                                                    40,
+                                                  ),
+                                                  shape: const StadiumBorder(),
+                                                  side: BorderSide(
+                                                    color: karritoColors.cta
+                                                        .withValues(
+                                                          alpha: isDark
+                                                              ? 0.35
+                                                              : 0.25,
+                                                        ),
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 6,
+                                                      ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .star_outline_rounded,
+                                                      size: 16,
+                                                      color: karritoColors.cta,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    const Flexible(
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Text(
+                                                          AppStrings
+                                                              .frequentButton,
+                                                          maxLines: 1,
+                                                          softWrap: false,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            flex: 4,
+                                            fit: FlexFit.tight,
+                                            child: KarritoBounceButton(
+                                              enabled: !uiState.isSubmitting,
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: karritoColors.cta
+                                                          .withValues(
+                                                            alpha: isDark
+                                                                ? 0.42
+                                                                : 0.28,
+                                                          ),
+                                                      blurRadius: 12,
+                                                      offset: const Offset(
+                                                        0,
+                                                        3,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: FilledButton(
+                                                  onPressed:
+                                                      uiState.isSubmitting
+                                                      ? null
+                                                      : _submitInput,
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor:
+                                                        karritoColors.cta,
+                                                    foregroundColor:
+                                                        karritoColors.onCta,
+                                                    shape:
+                                                        const StadiumBorder(),
+                                                    minimumSize: const Size(
+                                                      0,
+                                                      40,
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 6,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      if (uiState.isSubmitting)
+                                                        SizedBox(
+                                                          width: 16,
+                                                          height: 16,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                color:
+                                                                    karritoColors
+                                                                        .onCta,
+                                                              ),
+                                                        )
+                                                      else
+                                                        const Icon(
+                                                          Icons.add_rounded,
+                                                          size: 16,
+                                                        ),
+                                                      const SizedBox(width: 4),
+                                                      const Flexible(
+                                                        child: FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          child: Text(
+                                                            AppStrings
+                                                                .addItemsButton,
+                                                            maxLines: 1,
+                                                            softWrap: false,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    KarritoBounceButton(
+                                      enabled: !uiState.isSubmitting,
+                                      child: Material(
+                                        color: karritoColors.accent,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          side: BorderSide(
+                                            color: recipesBorderColor,
+                                            width: 1.3,
+                                          ),
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          key: const ValueKey<String>(
+                                            'wide_recipes_button',
+                                          ),
+                                          onTap: uiState.isSubmitting
+                                              ? null
+                                              : _handleImportRecipe,
+                                          child: SizedBox(
+                                            height: 40 * textScale,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                  ),
+                                              child: Row(
+                                                children: [
+                                                  KarritoChefHatIcon(
+                                                    size: 20,
+                                                    color:
+                                                        karritoColors.onAccent,
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                  Text(
+                                                    AppStrings
+                                                        .importRecipeButton,
+                                                    style: theme
+                                                        .textTheme
+                                                        .titleSmall
+                                                        ?.copyWith(
+                                                          fontSize: 14.5,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: karritoColors
+                                                              .onAccent,
+                                                        ),
+                                                  ),
+                                                  const Spacer(),
+                                                  if (!isPro)
+                                                    Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            right: 6,
+                                                          ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 2,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                              alpha: 0.18,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        'Pro',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: karritoColors
+                                                              .onAccent,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 20,
+                                                    color:
+                                                        karritoColors.onAccent,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               if (sortedStores.isNotEmpty)
@@ -1468,6 +1373,19 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                             .length;
                                         final isSelected =
                                             store == effectiveStore;
+                                        final storeVisual =
+                                            StoreVisuals.forStore(store);
+                                        final badgeBg = isSelected
+                                            ? const Color(0xFFF5F2FC)
+                                            : (isDark
+                                                  ? const Color(0xFFEBE5F7)
+                                                  : Color.alphaBlend(
+                                                      storeVisual.color
+                                                          .withValues(
+                                                            alpha: 0.14,
+                                                          ),
+                                                      const Color(0xFFF5F2FC),
+                                                    ));
 
                                         return KarritoBounceButton(
                                           child: ChoiceChip(
@@ -1478,32 +1396,58 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                 : colorScheme.surface,
                                             selectedColor: karritoColors.accent,
                                             shape: const StadiumBorder(),
+                                            padding: const EdgeInsets.fromLTRB(
+                                              6,
+                                              5,
+                                              12,
+                                              5,
+                                            ),
+                                            labelPadding: EdgeInsets.zero,
                                             side: BorderSide(
                                               color: isSelected
                                                   ? karritoColors.accent
                                                   : karritoColors.border,
                                               width: isSelected ? 1.4 : 1.0,
                                             ),
-                                            avatar: KarritoAssetIcon.store(
-                                              store,
-                                              size: 18,
-                                              color: isSelected
-                                                  ? karritoColors.onAccent
-                                                  : karritoColors.textSecondary,
-                                            ),
-                                            label: Text(
-                                              '$store (${AppStrings.pendingCountBadge(pending, storeList.length)})',
-                                              style: TextStyle(
-                                                fontWeight: isSelected
-                                                    ? FontWeight.w800
-                                                    : FontWeight.w600,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                                color: isSelected
-                                                    ? karritoColors.onAccent
-                                                    : colorScheme.onSurface,
-                                              ),
+                                            label: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  key: ValueKey<String>(
+                                                    'store_tab_icon_badge::$store',
+                                                  ),
+                                                  width: 26,
+                                                  height: 26,
+                                                  decoration: BoxDecoration(
+                                                    color: badgeBg,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: Center(
+                                                    child:
+                                                        KarritoAssetIcon.store(
+                                                          store,
+                                                          size: 17,
+                                                          color:
+                                                              storeVisual.color,
+                                                        ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 7),
+                                                Text(
+                                                  '$store (${AppStrings.pendingCountBadge(pending, storeList.length)})',
+                                                  style: TextStyle(
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w600,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                    color: isSelected
+                                                        ? karritoColors.onAccent
+                                                        : colorScheme.onSurface,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                             onSelected: (_) {
                                               setState(() {
