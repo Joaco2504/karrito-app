@@ -11,10 +11,11 @@ import 'core/errors/error_reporter_service.dart';
 import 'core/errors/karrito_error_catalog.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
-import 'data/services/subscription_service.dart';
+import 'data/services/ads_cascade_service.dart';
 import 'data/services/sync_service.dart';
 import 'providers/core_providers.dart';
 import 'providers/shopping_providers.dart';
+import 'ui/screens/core_gate_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/plans_screen.dart';
 import 'ui/screens/shopping_list_screen.dart';
@@ -152,6 +153,13 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     final pushService = ref.read(pushNotificationServiceProvider);
     if (state == AppLifecycleState.resumed) {
       unawaited(pushService.cancelPendingItemsReminder());
+      if (ref.read(isOnlineProvider)) {
+        unawaited(
+          ref
+              .read(shoppingControllerProvider.notifier)
+              .recordCoreActivityIfNeeded(force: false),
+        );
+      }
       return;
     }
 
@@ -243,6 +251,15 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     if (!mounted) return;
     try {
       await ref
+          .read(shoppingControllerProvider.notifier)
+          .recordCoreActivityIfNeeded(force: false);
+    } catch (e) {
+      debugPrint('Karrito core record_activity skipped: $e');
+    }
+
+    if (!mounted) return;
+    try {
+      await ref
           .read(subscriptionServiceProvider)
           .configure(appUserId: currentUserId);
     } catch (e) {
@@ -276,7 +293,9 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
 
     if (!mounted) return;
     try {
-      if (ref.read(effectivePlanTierProvider) == KarritoPlanTier.free) {
+      if (AdsCascadeSelector.shouldShowAds(
+        ref.read(effectivePlanTierProvider),
+      )) {
         unawaited(
           ref.read(adsCascadeServiceProvider).preloadAdMobInterstitial(),
         );
@@ -576,6 +595,7 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
 
     final prefsAsync = ref.watch(preferencesProvider);
     final prefs = prefsAsync.value;
+    final coreGate = ref.watch(coreAppGateProvider);
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -593,11 +613,18 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: prefs == null
-          ? const _StartupPlaceholder()
-          : (prefs.onboardingCompleted
-                ? const ShoppingListScreen()
-                : const OnboardingScreen()),
+      home: coreGate.isBlocked
+          ? CoreGateScreen(
+              gateState: coreGate,
+              onRetry: () => ref
+                  .read(shoppingControllerProvider.notifier)
+                  .recordCoreActivityIfNeeded(force: true),
+            )
+          : (prefs == null
+                ? const _StartupPlaceholder()
+                : (prefs.onboardingCompleted
+                      ? const ShoppingListScreen()
+                      : const OnboardingScreen())),
     );
   }
 }

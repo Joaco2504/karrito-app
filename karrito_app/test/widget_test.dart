@@ -111,13 +111,20 @@ class _TestAdsCascadeService implements AdsCascadeService {
       db.select(db.localCachedAds).watch();
 
   @override
-  Future<void> refreshLocalAds(String userCity) async {}
+  Stream<List<CoreCachedBannerEntity>> watchCoreBanners() =>
+      db.select(db.localCoreBanners).watch();
 
   @override
-  Future<void> recordImpression(String adId) async {}
+  Future<void> refreshLocalAds(String? userCity, {String? planTier}) async {}
 
   @override
-  Future<void> recordClick(String adId) async {}
+  Future<void> recordImpression(
+    String campaignId, {
+    String placement = CoreAdPlacement.homeBanner,
+  }) async {}
+
+  @override
+  Future<void> recordClick(String campaignId) async {}
 
   @override
   Future<void> preloadAdMobInterstitial() async {}

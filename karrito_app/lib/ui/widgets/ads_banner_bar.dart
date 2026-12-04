@@ -8,20 +8,26 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/monetization_config.dart';
+import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/app_database.dart';
 import '../../data/services/ads_cascade_service.dart';
+import '../../domain/services/core_ad_action_handler.dart';
 import '../../domain/services/safe_url_validator.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/shopping_providers.dart';
 
 /// Fixed bottom banner slot on `ShoppingListScreen`:
-/// - Completely hidden for `basic_2usd` and `pro_3usd`.
-/// - For `free`, shows the highest-priority active local ad (cached offline via
-///   `CachedNetworkImage`) with impression & click RPC tracking.
-/// - Falls back to Google AdMob banner when no active local ad exists.
+/// - Completely hidden for `basic_2usd` (`no_ads`) and `pro_3usd` (`premium`).
+/// - For `free`, shows the active `core.get_active_banner` (`home_banner`)
+///   cached offline via Drift + `CachedNetworkImage`, tracking impressions once
+///   and clicks asynchronously via `core.track_ad_event`.
+/// - Falls back to Google AdMob banner when no active `core` banner exists.
 class KarritoAdsBannerBar extends ConsumerStatefulWidget {
-  const KarritoAdsBannerBar({super.key});
+  const KarritoAdsBannerBar({this.urlLauncherOverride, super.key});
+
+  @visibleForTesting
+  final Future<bool> Function(Uri uri)? urlLauncherOverride;
 
   @override
   ConsumerState<KarritoAdsBannerBar> createState() =>
@@ -29,7 +35,7 @@ class KarritoAdsBannerBar extends ConsumerStatefulWidget {
 }
 
 class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
-  String? _lastImpressionAdId;
+  String? _lastImpressionCampaignId;
   BannerAd? _adMobBanner;
   bool _adMobLoaded = false;
   bool _adMobRequested = false;
@@ -78,7 +84,44 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
     }
   }
 
-  Future<void> _handleLocalAdTap(CachedAdEntity ad) async {
+  void _trackImpressionOnce(String campaignId) {
+    if (_lastImpressionCampaignId == campaignId) return;
+    _lastImpressionCampaignId = campaignId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          ref
+              .read(adsCascadeServiceProvider)
+              .recordImpression(
+                campaignId,
+                placement: CoreAdPlacement.homeBanner,
+              ),
+        );
+      }
+    });
+  }
+
+  Future<void> _handleCoreBannerTap(CoreCachedBannerEntity banner) async {
+    final actionType = CoreAdActionHandler.normalizeActionType(
+      banner.actionType,
+    );
+    if (actionType == CoreAdActionHandler.typeNone) {
+      return;
+    }
+
+    // Tracking asíncrono sin bloquear la apertura del destino.
+    unawaited(
+      ref.read(adsCascadeServiceProvider).recordClick(banner.campaignId),
+    );
+    await CoreAdActionHandler.execute(
+      context,
+      actionType: actionType,
+      actionValue: banner.actionValue,
+      urlLauncherOverride: widget.urlLauncherOverride,
+    );
+  }
+
+  Future<void> _handleLegacyLocalAdTap(CachedAdEntity ad) async {
     final uri = SafeUrlValidator.parseSafeAdUri(ad.actionUrl);
     if (uri == null) {
       debugPrint('Karrito blocked unsafe local ad action_url.');
@@ -86,7 +129,11 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
     }
     unawaited(ref.read(adsCascadeServiceProvider).recordClick(ad.id));
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (widget.urlLauncherOverride != null) {
+        await widget.urlLauncherOverride!(uri);
+      } else {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
     } catch (e) {
       debugPrint('Karrito could not open ad action_url: $e');
     }
@@ -99,90 +146,41 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
       return const SizedBox.shrink();
     }
 
-    if (decision.source == AdSlotSource.localAd && decision.localAd != null) {
-      final ad = decision.localAd!;
-      if (_lastImpressionAdId != ad.id) {
-        _lastImpressionAdId = ad.id;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            unawaited(
-              ref.read(adsCascadeServiceProvider).recordImpression(ad.id),
-            );
-          }
-        });
-      }
+    if (decision.source == AdSlotSource.localAd &&
+        decision.coreBanner != null) {
+      final banner = decision.coreBanner!;
+      _trackImpressionOnce(banner.campaignId);
+      final isInteractive =
+          CoreAdActionHandler.normalizeActionType(banner.actionType) !=
+          CoreAdActionHandler.typeNone;
 
-      final theme = Theme.of(context);
-      final karritoColors = theme.extension<KarritoColors>()!;
-
-      return SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(
-              top: BorderSide(color: karritoColors.border, width: 1),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-          child: Semantics(
-            button: true,
-            label: 'Anuncio local de ${ad.businessName}',
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => _handleLocalAdTap(ad),
-              child: Container(
-                height: 54,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: karritoColors.fieldSurface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: karritoColors.border, width: 1),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (ad.bannerUrl != null && ad.bannerUrl!.trim().isNotEmpty)
-                      CachedNetworkImage(
-                        imageUrl: ad.bannerUrl!.trim(),
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) => _LocalBannerFallback(ad: ad),
-                        placeholder: (_, _) => _LocalBannerFallback(ad: ad),
-                      )
-                    else
-                      _LocalBannerFallback(ad: ad),
-                    Positioned(
-                      top: 4,
-                      left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          'Comercio local',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      return _BannerShell(
+        key: const ValueKey<String>('core_home_banner_card'),
+        title: banner.title,
+        subtitle: banner.isHouseAd ? AppStrings.appName : null,
+        badgeLabel: banner.isHouseAd
+            ? AppStrings.houseAdBadge
+            : 'Comercio local',
+        imageUrl: banner.imageUrl,
+        isInteractive: isInteractive,
+        onTap: isInteractive ? () => _handleCoreBannerTap(banner) : null,
       );
     }
 
-    // Fallback: Google AdMob banner (for Free tier when no local ad matches city).
+    if (decision.source == AdSlotSource.localAd && decision.localAd != null) {
+      final ad = decision.localAd!;
+      _trackImpressionOnce(ad.id);
+      return _BannerShell(
+        title: ad.businessName,
+        subtitle: ad.city,
+        badgeLabel: 'Comercio local',
+        imageUrl: ad.bannerUrl,
+        isInteractive: true,
+        onTap: () => _handleLegacyLocalAdTap(ad),
+      );
+    }
+
+    // Fallback: Google AdMob banner (exclusivo para Plan Gratis).
     _ensureAdMobBannerLoaded();
     if (!_adMobLoaded || _adMobBanner == null) {
       return const SafeArea(top: false, child: SizedBox.shrink());
@@ -213,10 +211,119 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
   }
 }
 
-class _LocalBannerFallback extends StatelessWidget {
-  const _LocalBannerFallback({required this.ad});
+class _BannerShell extends StatelessWidget {
+  const _BannerShell({
+    required this.title,
+    required this.badgeLabel,
+    required this.isInteractive,
+    this.subtitle,
+    this.imageUrl,
+    this.onTap,
+    super.key,
+  });
 
-  final CachedAdEntity ad;
+  final String title;
+  final String? subtitle;
+  final String badgeLabel;
+  final String? imageUrl;
+  final bool isInteractive;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final karritoColors = theme.extension<KarritoColors>()!;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(
+            top: BorderSide(color: karritoColors.border, width: 1),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: Semantics(
+          button: isInteractive,
+          label: 'Anuncio: $title',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Container(
+              height: 54,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: karritoColors.fieldSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: karritoColors.border, width: 1),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (imageUrl != null && imageUrl!.trim().isNotEmpty)
+                    CachedNetworkImage(
+                      imageUrl: imageUrl!.trim(),
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => _BannerFallback(
+                        title: title,
+                        subtitle: subtitle,
+                        showArrow: isInteractive,
+                      ),
+                      placeholder: (_, _) => _BannerFallback(
+                        title: title,
+                        subtitle: subtitle,
+                        showArrow: isInteractive,
+                      ),
+                    )
+                  else
+                    _BannerFallback(
+                      title: title,
+                      subtitle: subtitle,
+                      showArrow: isInteractive,
+                    ),
+                  Positioned(
+                    top: 4,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BannerFallback extends StatelessWidget {
+  const _BannerFallback({
+    required this.title,
+    this.subtitle,
+    this.showArrow = true,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool showArrow;
 
   @override
   Widget build(BuildContext context) {
@@ -239,25 +346,27 @@ class _LocalBannerFallback extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  ad.businessName,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                Text(
-                  ad.city,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: karritoColors.textSecondary,
+                if (subtitle != null && subtitle!.trim().isNotEmpty)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: karritoColors.textSecondary,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
-          Icon(Icons.open_in_new_rounded, size: 17, color: karritoColors.cta),
+          if (showArrow)
+            Icon(Icons.open_in_new_rounded, size: 17, color: karritoColors.cta),
         ],
       ),
     );

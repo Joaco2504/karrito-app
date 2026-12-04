@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/config/supabase_config.dart';
 import '../../core/constants/app_strings.dart';
 
 abstract interface class PushNotificationService {
@@ -225,6 +226,24 @@ class FirebasePushNotificationService implements PushNotificationService {
           .eq('id', userId);
     } catch (e) {
       debugPrint('Karrito FCM token save skipped: $e');
+    }
+
+    // Respaldo silencioso en `core.device_tokens` sin afectar `karrito.users_profile`.
+    try {
+      await client
+          .schema(SupabaseConfig.coreSchema)
+          .from('device_tokens')
+          .upsert(<String, dynamic>{
+            'user_id': userId,
+            'app_id': SupabaseConfig.coreAppId,
+            'token': token,
+            'platform': defaultTargetPlatform == TargetPlatform.iOS
+                ? 'ios'
+                : 'android',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          }, onConflict: 'user_id,app_id,token');
+    } catch (e) {
+      debugPrint('Karrito core.device_tokens backup upsert skipped: $e');
     }
   }
 

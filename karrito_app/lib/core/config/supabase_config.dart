@@ -13,6 +13,14 @@ abstract final class SupabaseConfig {
 
   static const String schema = 'karrito';
 
+  /// Esquema compartido de plataforma multi-app y su identificador oficial.
+  static const String coreSchema = 'core';
+  static const String coreAppId = 'karrito';
+
+  /// Enlace oficial de Karrito en Google Play Store (coincide con applicationId).
+  static const String playStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.karrito.app';
+
   /// Web Client ID (`client_type: 3`) extraído de `android/app/google-services.json`.
   static const String googleWebClientId =
       '971712549329-74go0rk99uvi2rsenfvthls858t66q9d.apps.googleusercontent.com';

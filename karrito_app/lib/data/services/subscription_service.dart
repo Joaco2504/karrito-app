@@ -14,18 +14,41 @@ class KarritoPlanTier {
   static const String basic = 'basic_2usd';
   static const String pro = 'pro_3usd';
 
-  static bool isPaid(String tier) => tier == basic || tier == pro;
-  static bool isPro(String tier) => tier == pro;
+  static bool isBasic(String tier) {
+    final normalized = tier.trim().toLowerCase();
+    return normalized == basic || normalized == 'no_ads';
+  }
+
+  static bool isPro(String tier) {
+    final normalized = tier.trim().toLowerCase();
+    return normalized == pro || normalized == 'premium';
+  }
+
+  static bool isPaid(String tier) => isBasic(tier) || isPro(tier);
+
+  /// Traduce `subscription_tier` del esquema `core` (`free`, `no_ads`, `premium`)
+  /// al identificador canónico de Karrito (`free`, `basic_2usd`, `pro_3usd`).
+  static String? fromCoreTier(String? coreTier) {
+    switch (coreTier?.trim().toLowerCase()) {
+      case 'free':
+        return free;
+      case 'no_ads':
+      case 'basic':
+      case 'basic_2usd':
+        return basic;
+      case 'premium':
+      case 'pro':
+      case 'pro_3usd':
+        return pro;
+      default:
+        return null;
+    }
+  }
 
   static String displayName(String tier) {
-    switch (tier) {
-      case pro:
-        return 'Plan Pro';
-      case basic:
-        return 'Plan Básico';
-      default:
-        return 'Plan Gratis';
-    }
+    if (isPro(tier)) return 'Plan Pro';
+    if (isBasic(tier)) return 'Plan Básico';
+    return 'Plan Gratis';
   }
 }
 

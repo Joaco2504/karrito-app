@@ -12,6 +12,7 @@ import '../data/repositories/shopping_repository.dart';
 import '../data/services/ads_cascade_service.dart';
 import '../data/services/ai_classifier_service.dart';
 import '../data/services/auth_service.dart';
+import '../data/services/core_lifecycle_service.dart';
 import '../data/services/media_capture_service.dart';
 import '../data/services/push_notification_service.dart';
 import '../data/services/sound_service.dart';
@@ -97,6 +98,13 @@ final adsCascadeServiceProvider = Provider<AdsCascadeService>((ref) {
   );
   ref.onDispose(service.dispose);
   return service;
+});
+
+final coreLifecycleServiceProvider = Provider<CoreLifecycleService>((ref) {
+  return SupabaseCoreLifecycleService(
+    db: ref.watch(appDatabaseProvider),
+    client: ref.watch(supabaseClientProvider),
+  );
 });
 
 final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {

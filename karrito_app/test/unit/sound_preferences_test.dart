@@ -87,12 +87,12 @@ class _RecordingSoundService implements SoundFeedbackService {
 
 void main() {
   test(
-    'Drift schemaVersion 10 defaults sound, vibration, reminders, enterKeySubmits, localDisplayName, plan, AI limits, and avatarChoice and persists updates',
+    'Drift schemaVersion 11 defaults sound, vibration, reminders, enterKeySubmits, localDisplayName, plan, AI limits, and avatarChoice and persists updates',
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 10);
+      expect(db.schemaVersion, 11);
 
       final repo = ShoppingRepository(
         db: db,

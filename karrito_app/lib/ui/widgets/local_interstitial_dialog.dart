@@ -7,22 +7,25 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/app_database.dart';
+import '../../domain/services/core_ad_action_handler.dart';
 import '../../domain/services/safe_url_validator.dart';
 import 'karrito_bounce_button.dart';
 
-/// Full-screen modal interstitial for local Catamarca businesses (`featured_5usd`)
-/// replicating `.agents/figma_ref/10._publicidad_intersticial_local*` in both
-/// Electric Mercado Light and AMOLED Dark.
+/// Full-screen modal interstitial for local Catamarca businesses and house ads
+/// resolved via `core.get_active_banner(placement: 'interstitial')`, keeping
+/// backwards compatibility with legacy [CachedAdEntity].
 class LocalInterstitialDialog extends StatefulWidget {
   const LocalInterstitialDialog({
-    required this.ad,
+    this.ad,
+    this.coreBanner,
     required this.onImpression,
     required this.onClick,
     required this.onViewPlans,
     super.key,
-  });
+  }) : assert(ad != null || coreBanner != null);
 
-  final CachedAdEntity ad;
+  final CachedAdEntity? ad;
+  final CoreCachedBannerEntity? coreBanner;
   final VoidCallback onImpression;
   final VoidCallback onClick;
   final VoidCallback onViewPlans;
@@ -49,6 +52,30 @@ class LocalInterstitialDialog extends StatefulWidget {
     );
   }
 
+  static Future<void> showCore({
+    required BuildContext context,
+    required CoreCachedBannerEntity banner,
+    required VoidCallback onImpression,
+    required VoidCallback onClick,
+    required VoidCallback onViewPlans,
+  }) {
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierLabel: banner.isHouseAd
+          ? AppStrings.houseAdBadge
+          : AppStrings.sponsoredLocalBadge,
+      barrierColor: Colors.black.withValues(alpha: 0.85),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, _, _) => LocalInterstitialDialog(
+        coreBanner: banner,
+        onImpression: onImpression,
+        onClick: onClick,
+        onViewPlans: onViewPlans,
+      ),
+    );
+  }
+
   @override
   State<LocalInterstitialDialog> createState() =>
       _LocalInterstitialDialogState();
@@ -58,6 +85,23 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
   static const int _countdownSeconds = 3;
   int _secondsRemaining = _countdownSeconds;
   Timer? _timer;
+
+  String get _title => widget.coreBanner?.title ?? widget.ad!.businessName;
+  String? get _imageUrl =>
+      widget.coreBanner?.imageUrl ?? widget.ad?.interstitialUrl;
+  bool get _isHouseAd => widget.coreBanner?.isHouseAd ?? false;
+  String get _actionType => widget.coreBanner != null
+      ? CoreAdActionHandler.normalizeActionType(widget.coreBanner!.actionType)
+      : CoreAdActionHandler.typeUrl;
+  String get _actionValue =>
+      widget.coreBanner?.actionValue ?? widget.ad?.actionUrl ?? '';
+  String get _locationSubtitle {
+    if (widget.coreBanner != null) {
+      return _isHouseAd ? AppStrings.appName : 'Catamarca';
+    }
+    final city = widget.ad!.city;
+    return city == 'Todas' ? 'Catamarca' : '$city · Catamarca';
+  }
 
   @override
   void initState() {
@@ -85,19 +129,31 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
 
   bool get _canClose => _secondsRemaining <= 0;
 
-  String _resolvePrimaryCtaLabel(String url) {
-    final lower = url.toLowerCase();
+  String _resolvePrimaryCtaLabel() {
+    if (_actionType == CoreAdActionHandler.typeWhatsApp) {
+      return AppStrings.adWhatsAppCta;
+    }
+    if (_actionType == CoreAdActionHandler.typeDeepLink) {
+      return AppStrings.adOpenDetailsCta;
+    }
+    final lower = _actionValue.toLowerCase();
     if (lower.contains('wa.me') || lower.contains('whatsapp')) {
       return AppStrings.adWhatsAppCta;
     }
     if (lower.contains('maps.google') || lower.contains('goo.gl/maps')) {
       return AppStrings.adMapsCta;
     }
-    return AppStrings.adOpenOfferCta;
+    return _isHouseAd ? AppStrings.adOpenDetailsCta : AppStrings.adOpenOfferCta;
   }
 
-  IconData _resolvePrimaryCtaIcon(String url) {
-    final lower = url.toLowerCase();
+  IconData _resolvePrimaryCtaIcon() {
+    if (_actionType == CoreAdActionHandler.typeWhatsApp) {
+      return Icons.chat_rounded;
+    }
+    if (_actionType == CoreAdActionHandler.typeDeepLink) {
+      return Icons.arrow_forward_rounded;
+    }
+    final lower = _actionValue.toLowerCase();
     if (lower.contains('wa.me') || lower.contains('whatsapp')) {
       return Icons.chat_rounded;
     }
@@ -108,7 +164,40 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
   }
 
   Future<void> _openOffer() async {
-    final uri = SafeUrlValidator.parseSafeAdUri(widget.ad.actionUrl);
+    if (widget.coreBanner != null) {
+      if (_actionType == CoreAdActionHandler.typeNone) {
+        if (mounted && _canClose) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+      widget.onClick();
+      final navigator = Navigator.of(context);
+      final actionType = _actionType;
+      final actionValue = _actionValue;
+      if (actionType == CoreAdActionHandler.typeDeepLink) {
+        navigator.pop();
+        if (navigator.context.mounted) {
+          await CoreAdActionHandler.execute(
+            navigator.context,
+            actionType: actionType,
+            actionValue: actionValue,
+          );
+        }
+        return;
+      }
+      await CoreAdActionHandler.execute(
+        context,
+        actionType: actionType,
+        actionValue: actionValue,
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+
+    final uri = SafeUrlValidator.parseSafeAdUri(widget.ad!.actionUrl);
     if (uri != null) {
       widget.onClick();
       try {
@@ -132,6 +221,7 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
     final isDark = theme.brightness == Brightness.dark;
     final progress =
         (_countdownSeconds - _secondsRemaining) / _countdownSeconds;
+    final hasCta = _actionType != CoreAdActionHandler.typeNone;
 
     return PopScope(
       canPop: _canClose,
@@ -146,7 +236,6 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top bar: sponsored badge + animated countdown/close pill
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -170,7 +259,9 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                AppStrings.sponsoredLocalBadge,
+                                _isHouseAd
+                                    ? AppStrings.houseAdBadge
+                                    : AppStrings.sponsoredLocalBadge,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                   color: colorScheme.onSurface,
@@ -250,8 +341,6 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                       ],
                     ),
                     const SizedBox(height: 14),
-
-                    // Main local sponsored flyer card
                     Container(
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
@@ -277,12 +366,10 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                if (widget.ad.interstitialUrl != null &&
-                                    widget.ad.interstitialUrl!
-                                        .trim()
-                                        .isNotEmpty)
+                                if (_imageUrl != null &&
+                                    _imageUrl!.trim().isNotEmpty)
                                   CachedNetworkImage(
-                                    imageUrl: widget.ad.interstitialUrl!.trim(),
+                                    imageUrl: _imageUrl!.trim(),
                                     fit: BoxFit.cover,
                                     errorWidget: (_, _, _) => Container(
                                       color: karritoColors.accentContainer,
@@ -304,7 +391,6 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                       color: karritoColors.accentSoft,
                                     ),
                                   ),
-                                // Atmospheric gradient scrim
                                 DecoratedBox(
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
@@ -322,7 +408,6 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                     ),
                                   ),
                                 ),
-                                // Top-left "Oferta regional" Neon Papaya pill
                                 Positioned(
                                   top: 14,
                                   left: 14,
@@ -348,7 +433,10 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
-                                          AppStrings.regionalOfferBadge
+                                          (_isHouseAd
+                                                  ? AppStrings.houseAdBadge
+                                                  : AppStrings
+                                                        .regionalOfferBadge)
                                               .toUpperCase(),
                                           style: const TextStyle(
                                             fontSize: 11,
@@ -361,7 +449,6 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                     ),
                                   ),
                                 ),
-                                // Bottom business title & Catamarca city badge
                                 Positioned(
                                   left: 16,
                                   right: 16,
@@ -380,9 +467,7 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              widget.ad.city == 'Todas'
-                                                  ? 'Catamarca'
-                                                  : '${widget.ad.city} · Catamarca',
+                                              _locationSubtitle,
                                               style: const TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,
@@ -395,7 +480,7 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        widget.ad.businessName,
+                                        _title,
                                         style: theme.textTheme.headlineSmall
                                             ?.copyWith(
                                               fontWeight: FontWeight.w800,
@@ -409,41 +494,34 @@ class _LocalInterstitialDialogState extends State<LocalInterstitialDialog> {
                               ],
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                KarritoBounceButton(
-                                  child: FilledButton.icon(
-                                    onPressed: _openOffer,
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: karritoColors.cta,
-                                      foregroundColor: karritoColors.onCta,
-                                      minimumSize: const Size.fromHeight(52),
-                                    ),
-                                    icon: Icon(
-                                      _resolvePrimaryCtaIcon(
-                                        widget.ad.actionUrl,
+                          if (hasCta)
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  KarritoBounceButton(
+                                    child: FilledButton.icon(
+                                      onPressed: _openOffer,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: karritoColors.cta,
+                                        foregroundColor: karritoColors.onCta,
+                                        minimumSize: const Size.fromHeight(52),
                                       ),
-                                      size: 20,
-                                    ),
-                                    label: Text(
-                                      _resolvePrimaryCtaLabel(
-                                        widget.ad.actionUrl,
+                                      icon: Icon(
+                                        _resolvePrimaryCtaIcon(),
+                                        size: 20,
                                       ),
+                                      label: Text(_resolvePrimaryCtaLabel()),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
-
-                    // Upsell micro-card to Karrito Pro / Básico
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(

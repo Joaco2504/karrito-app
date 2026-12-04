@@ -2512,6 +2512,17 @@ class $LocalPreferencesTable extends LocalPreferences
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lastCoreActivityAtMeta =
+      const VerificationMeta('lastCoreActivityAt');
+  @override
+  late final GeneratedColumn<DateTime> lastCoreActivityAt =
+      GeneratedColumn<DateTime>(
+        'last_core_activity_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2540,6 +2551,7 @@ class $LocalPreferencesTable extends LocalPreferences
     proMaxAiChars,
     monthlyBudgetArs,
     lastSyncedAt,
+    lastCoreActivityAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2772,6 +2784,15 @@ class $LocalPreferencesTable extends LocalPreferences
         ),
       );
     }
+    if (data.containsKey('last_core_activity_at')) {
+      context.handle(
+        _lastCoreActivityAtMeta,
+        lastCoreActivityAt.isAcceptableOrUnknown(
+          data['last_core_activity_at']!,
+          _lastCoreActivityAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2885,6 +2906,10 @@ class $LocalPreferencesTable extends LocalPreferences
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_synced_at'],
       ),
+      lastCoreActivityAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_core_activity_at'],
+      ),
     );
   }
 
@@ -2922,6 +2947,7 @@ class UserPreferencesEntity extends DataClass
   final int proMaxAiChars;
   final double? monthlyBudgetArs;
   final DateTime? lastSyncedAt;
+  final DateTime? lastCoreActivityAt;
   const UserPreferencesEntity({
     required this.id,
     required this.city,
@@ -2949,6 +2975,7 @@ class UserPreferencesEntity extends DataClass
     required this.proMaxAiChars,
     this.monthlyBudgetArs,
     this.lastSyncedAt,
+    this.lastCoreActivityAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2988,6 +3015,9 @@ class UserPreferencesEntity extends DataClass
     }
     if (!nullToAbsent || lastSyncedAt != null) {
       map['last_synced_at'] = Variable<DateTime>(lastSyncedAt);
+    }
+    if (!nullToAbsent || lastCoreActivityAt != null) {
+      map['last_core_activity_at'] = Variable<DateTime>(lastCoreActivityAt);
     }
     return map;
   }
@@ -3030,6 +3060,9 @@ class UserPreferencesEntity extends DataClass
       lastSyncedAt: lastSyncedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastSyncedAt),
+      lastCoreActivityAt: lastCoreActivityAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCoreActivityAt),
     );
   }
 
@@ -3067,6 +3100,9 @@ class UserPreferencesEntity extends DataClass
       proMaxAiChars: serializer.fromJson<int>(json['proMaxAiChars']),
       monthlyBudgetArs: serializer.fromJson<double?>(json['monthlyBudgetArs']),
       lastSyncedAt: serializer.fromJson<DateTime?>(json['lastSyncedAt']),
+      lastCoreActivityAt: serializer.fromJson<DateTime?>(
+        json['lastCoreActivityAt'],
+      ),
     );
   }
   @override
@@ -3099,6 +3135,7 @@ class UserPreferencesEntity extends DataClass
       'proMaxAiChars': serializer.toJson<int>(proMaxAiChars),
       'monthlyBudgetArs': serializer.toJson<double?>(monthlyBudgetArs),
       'lastSyncedAt': serializer.toJson<DateTime?>(lastSyncedAt),
+      'lastCoreActivityAt': serializer.toJson<DateTime?>(lastCoreActivityAt),
     };
   }
 
@@ -3129,6 +3166,7 @@ class UserPreferencesEntity extends DataClass
     int? proMaxAiChars,
     Value<double?> monthlyBudgetArs = const Value.absent(),
     Value<DateTime?> lastSyncedAt = const Value.absent(),
+    Value<DateTime?> lastCoreActivityAt = const Value.absent(),
   }) => UserPreferencesEntity(
     id: id ?? this.id,
     city: city ?? this.city,
@@ -3162,6 +3200,9 @@ class UserPreferencesEntity extends DataClass
         ? monthlyBudgetArs.value
         : this.monthlyBudgetArs,
     lastSyncedAt: lastSyncedAt.present ? lastSyncedAt.value : this.lastSyncedAt,
+    lastCoreActivityAt: lastCoreActivityAt.present
+        ? lastCoreActivityAt.value
+        : this.lastCoreActivityAt,
   );
   UserPreferencesEntity copyWithCompanion(LocalPreferencesCompanion data) {
     return UserPreferencesEntity(
@@ -3235,6 +3276,9 @@ class UserPreferencesEntity extends DataClass
       lastSyncedAt: data.lastSyncedAt.present
           ? data.lastSyncedAt.value
           : this.lastSyncedAt,
+      lastCoreActivityAt: data.lastCoreActivityAt.present
+          ? data.lastCoreActivityAt.value
+          : this.lastCoreActivityAt,
     );
   }
 
@@ -3266,7 +3310,8 @@ class UserPreferencesEntity extends DataClass
           ..write('basicMaxAiChars: $basicMaxAiChars, ')
           ..write('proMaxAiChars: $proMaxAiChars, ')
           ..write('monthlyBudgetArs: $monthlyBudgetArs, ')
-          ..write('lastSyncedAt: $lastSyncedAt')
+          ..write('lastSyncedAt: $lastSyncedAt, ')
+          ..write('lastCoreActivityAt: $lastCoreActivityAt')
           ..write(')'))
         .toString();
   }
@@ -3299,6 +3344,7 @@ class UserPreferencesEntity extends DataClass
     proMaxAiChars,
     monthlyBudgetArs,
     lastSyncedAt,
+    lastCoreActivityAt,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -3329,7 +3375,8 @@ class UserPreferencesEntity extends DataClass
           other.basicMaxAiChars == this.basicMaxAiChars &&
           other.proMaxAiChars == this.proMaxAiChars &&
           other.monthlyBudgetArs == this.monthlyBudgetArs &&
-          other.lastSyncedAt == this.lastSyncedAt);
+          other.lastSyncedAt == this.lastSyncedAt &&
+          other.lastCoreActivityAt == this.lastCoreActivityAt);
 }
 
 class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
@@ -3359,6 +3406,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
   final Value<int> proMaxAiChars;
   final Value<double?> monthlyBudgetArs;
   final Value<DateTime?> lastSyncedAt;
+  final Value<DateTime?> lastCoreActivityAt;
   const LocalPreferencesCompanion({
     this.id = const Value.absent(),
     this.city = const Value.absent(),
@@ -3386,6 +3434,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.proMaxAiChars = const Value.absent(),
     this.monthlyBudgetArs = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
+    this.lastCoreActivityAt = const Value.absent(),
   });
   LocalPreferencesCompanion.insert({
     this.id = const Value.absent(),
@@ -3414,6 +3463,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     this.proMaxAiChars = const Value.absent(),
     this.monthlyBudgetArs = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
+    this.lastCoreActivityAt = const Value.absent(),
   });
   static Insertable<UserPreferencesEntity> custom({
     Expression<int>? id,
@@ -3442,6 +3492,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Expression<int>? proMaxAiChars,
     Expression<double>? monthlyBudgetArs,
     Expression<DateTime>? lastSyncedAt,
+    Expression<DateTime>? lastCoreActivityAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3471,6 +3522,8 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       if (proMaxAiChars != null) 'pro_max_ai_chars': proMaxAiChars,
       if (monthlyBudgetArs != null) 'monthly_budget_ars': monthlyBudgetArs,
       if (lastSyncedAt != null) 'last_synced_at': lastSyncedAt,
+      if (lastCoreActivityAt != null)
+        'last_core_activity_at': lastCoreActivityAt,
     });
   }
 
@@ -3501,6 +3554,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     Value<int>? proMaxAiChars,
     Value<double?>? monthlyBudgetArs,
     Value<DateTime?>? lastSyncedAt,
+    Value<DateTime?>? lastCoreActivityAt,
   }) {
     return LocalPreferencesCompanion(
       id: id ?? this.id,
@@ -3529,6 +3583,7 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
       proMaxAiChars: proMaxAiChars ?? this.proMaxAiChars,
       monthlyBudgetArs: monthlyBudgetArs ?? this.monthlyBudgetArs,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      lastCoreActivityAt: lastCoreActivityAt ?? this.lastCoreActivityAt,
     );
   }
 
@@ -3613,6 +3668,11 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
     if (lastSyncedAt.present) {
       map['last_synced_at'] = Variable<DateTime>(lastSyncedAt.value);
     }
+    if (lastCoreActivityAt.present) {
+      map['last_core_activity_at'] = Variable<DateTime>(
+        lastCoreActivityAt.value,
+      );
+    }
     return map;
   }
 
@@ -3644,7 +3704,8 @@ class LocalPreferencesCompanion extends UpdateCompanion<UserPreferencesEntity> {
           ..write('basicMaxAiChars: $basicMaxAiChars, ')
           ..write('proMaxAiChars: $proMaxAiChars, ')
           ..write('monthlyBudgetArs: $monthlyBudgetArs, ')
-          ..write('lastSyncedAt: $lastSyncedAt')
+          ..write('lastSyncedAt: $lastSyncedAt, ')
+          ..write('lastCoreActivityAt: $lastCoreActivityAt')
           ..write(')'))
         .toString();
   }
@@ -4642,6 +4703,581 @@ class LocalCachedAdsCompanion extends UpdateCompanion<CachedAdEntity> {
   }
 }
 
+class $LocalCoreBannersTable extends LocalCoreBanners
+    with TableInfo<$LocalCoreBannersTable, CoreCachedBannerEntity> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalCoreBannersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _placementMeta = const VerificationMeta(
+    'placement',
+  );
+  @override
+  late final GeneratedColumn<String> placement = GeneratedColumn<String>(
+    'placement',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _campaignIdMeta = const VerificationMeta(
+    'campaignId',
+  );
+  @override
+  late final GeneratedColumn<String> campaignId = GeneratedColumn<String>(
+    'campaign_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _imageUrlMeta = const VerificationMeta(
+    'imageUrl',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+    'image_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actionTypeMeta = const VerificationMeta(
+    'actionType',
+  );
+  @override
+  late final GeneratedColumn<String> actionType = GeneratedColumn<String>(
+    'action_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('none'),
+  );
+  static const VerificationMeta _actionValueMeta = const VerificationMeta(
+    'actionValue',
+  );
+  @override
+  late final GeneratedColumn<String> actionValue = GeneratedColumn<String>(
+    'action_value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isHouseAdMeta = const VerificationMeta(
+    'isHouseAd',
+  );
+  @override
+  late final GeneratedColumn<bool> isHouseAd = GeneratedColumn<bool>(
+    'is_house_ad',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_house_ad" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _localityIdMeta = const VerificationMeta(
+    'localityId',
+  );
+  @override
+  late final GeneratedColumn<String> localityId = GeneratedColumn<String>(
+    'locality_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cachedAtMeta = const VerificationMeta(
+    'cachedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cachedAt = GeneratedColumn<DateTime>(
+    'cached_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    placement,
+    campaignId,
+    title,
+    imageUrl,
+    actionType,
+    actionValue,
+    isHouseAd,
+    localityId,
+    cachedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_core_banners';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CoreCachedBannerEntity> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('placement')) {
+      context.handle(
+        _placementMeta,
+        placement.isAcceptableOrUnknown(data['placement']!, _placementMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_placementMeta);
+    }
+    if (data.containsKey('campaign_id')) {
+      context.handle(
+        _campaignIdMeta,
+        campaignId.isAcceptableOrUnknown(data['campaign_id']!, _campaignIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_campaignIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('image_url')) {
+      context.handle(
+        _imageUrlMeta,
+        imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta),
+      );
+    }
+    if (data.containsKey('action_type')) {
+      context.handle(
+        _actionTypeMeta,
+        actionType.isAcceptableOrUnknown(data['action_type']!, _actionTypeMeta),
+      );
+    }
+    if (data.containsKey('action_value')) {
+      context.handle(
+        _actionValueMeta,
+        actionValue.isAcceptableOrUnknown(
+          data['action_value']!,
+          _actionValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_house_ad')) {
+      context.handle(
+        _isHouseAdMeta,
+        isHouseAd.isAcceptableOrUnknown(data['is_house_ad']!, _isHouseAdMeta),
+      );
+    }
+    if (data.containsKey('locality_id')) {
+      context.handle(
+        _localityIdMeta,
+        localityId.isAcceptableOrUnknown(data['locality_id']!, _localityIdMeta),
+      );
+    }
+    if (data.containsKey('cached_at')) {
+      context.handle(
+        _cachedAtMeta,
+        cachedAt.isAcceptableOrUnknown(data['cached_at']!, _cachedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cachedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {placement};
+  @override
+  CoreCachedBannerEntity map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CoreCachedBannerEntity(
+      placement: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}placement'],
+      )!,
+      campaignId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}campaign_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      imageUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_url'],
+      ),
+      actionType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action_type'],
+      )!,
+      actionValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action_value'],
+      )!,
+      isHouseAd: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_house_ad'],
+      )!,
+      localityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}locality_id'],
+      ),
+      cachedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cached_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalCoreBannersTable createAlias(String alias) {
+    return $LocalCoreBannersTable(attachedDatabase, alias);
+  }
+}
+
+class CoreCachedBannerEntity extends DataClass
+    implements Insertable<CoreCachedBannerEntity> {
+  final String placement;
+  final String campaignId;
+  final String title;
+  final String? imageUrl;
+  final String actionType;
+  final String actionValue;
+  final bool isHouseAd;
+  final String? localityId;
+  final DateTime cachedAt;
+  const CoreCachedBannerEntity({
+    required this.placement,
+    required this.campaignId,
+    required this.title,
+    this.imageUrl,
+    required this.actionType,
+    required this.actionValue,
+    required this.isHouseAd,
+    this.localityId,
+    required this.cachedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['placement'] = Variable<String>(placement);
+    map['campaign_id'] = Variable<String>(campaignId);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
+    }
+    map['action_type'] = Variable<String>(actionType);
+    map['action_value'] = Variable<String>(actionValue);
+    map['is_house_ad'] = Variable<bool>(isHouseAd);
+    if (!nullToAbsent || localityId != null) {
+      map['locality_id'] = Variable<String>(localityId);
+    }
+    map['cached_at'] = Variable<DateTime>(cachedAt);
+    return map;
+  }
+
+  LocalCoreBannersCompanion toCompanion(bool nullToAbsent) {
+    return LocalCoreBannersCompanion(
+      placement: Value(placement),
+      campaignId: Value(campaignId),
+      title: Value(title),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
+      actionType: Value(actionType),
+      actionValue: Value(actionValue),
+      isHouseAd: Value(isHouseAd),
+      localityId: localityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localityId),
+      cachedAt: Value(cachedAt),
+    );
+  }
+
+  factory CoreCachedBannerEntity.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CoreCachedBannerEntity(
+      placement: serializer.fromJson<String>(json['placement']),
+      campaignId: serializer.fromJson<String>(json['campaignId']),
+      title: serializer.fromJson<String>(json['title']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
+      actionType: serializer.fromJson<String>(json['actionType']),
+      actionValue: serializer.fromJson<String>(json['actionValue']),
+      isHouseAd: serializer.fromJson<bool>(json['isHouseAd']),
+      localityId: serializer.fromJson<String?>(json['localityId']),
+      cachedAt: serializer.fromJson<DateTime>(json['cachedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'placement': serializer.toJson<String>(placement),
+      'campaignId': serializer.toJson<String>(campaignId),
+      'title': serializer.toJson<String>(title),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
+      'actionType': serializer.toJson<String>(actionType),
+      'actionValue': serializer.toJson<String>(actionValue),
+      'isHouseAd': serializer.toJson<bool>(isHouseAd),
+      'localityId': serializer.toJson<String?>(localityId),
+      'cachedAt': serializer.toJson<DateTime>(cachedAt),
+    };
+  }
+
+  CoreCachedBannerEntity copyWith({
+    String? placement,
+    String? campaignId,
+    String? title,
+    Value<String?> imageUrl = const Value.absent(),
+    String? actionType,
+    String? actionValue,
+    bool? isHouseAd,
+    Value<String?> localityId = const Value.absent(),
+    DateTime? cachedAt,
+  }) => CoreCachedBannerEntity(
+    placement: placement ?? this.placement,
+    campaignId: campaignId ?? this.campaignId,
+    title: title ?? this.title,
+    imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
+    actionType: actionType ?? this.actionType,
+    actionValue: actionValue ?? this.actionValue,
+    isHouseAd: isHouseAd ?? this.isHouseAd,
+    localityId: localityId.present ? localityId.value : this.localityId,
+    cachedAt: cachedAt ?? this.cachedAt,
+  );
+  CoreCachedBannerEntity copyWithCompanion(LocalCoreBannersCompanion data) {
+    return CoreCachedBannerEntity(
+      placement: data.placement.present ? data.placement.value : this.placement,
+      campaignId: data.campaignId.present
+          ? data.campaignId.value
+          : this.campaignId,
+      title: data.title.present ? data.title.value : this.title,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
+      actionType: data.actionType.present
+          ? data.actionType.value
+          : this.actionType,
+      actionValue: data.actionValue.present
+          ? data.actionValue.value
+          : this.actionValue,
+      isHouseAd: data.isHouseAd.present ? data.isHouseAd.value : this.isHouseAd,
+      localityId: data.localityId.present
+          ? data.localityId.value
+          : this.localityId,
+      cachedAt: data.cachedAt.present ? data.cachedAt.value : this.cachedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CoreCachedBannerEntity(')
+          ..write('placement: $placement, ')
+          ..write('campaignId: $campaignId, ')
+          ..write('title: $title, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('actionType: $actionType, ')
+          ..write('actionValue: $actionValue, ')
+          ..write('isHouseAd: $isHouseAd, ')
+          ..write('localityId: $localityId, ')
+          ..write('cachedAt: $cachedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    placement,
+    campaignId,
+    title,
+    imageUrl,
+    actionType,
+    actionValue,
+    isHouseAd,
+    localityId,
+    cachedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CoreCachedBannerEntity &&
+          other.placement == this.placement &&
+          other.campaignId == this.campaignId &&
+          other.title == this.title &&
+          other.imageUrl == this.imageUrl &&
+          other.actionType == this.actionType &&
+          other.actionValue == this.actionValue &&
+          other.isHouseAd == this.isHouseAd &&
+          other.localityId == this.localityId &&
+          other.cachedAt == this.cachedAt);
+}
+
+class LocalCoreBannersCompanion
+    extends UpdateCompanion<CoreCachedBannerEntity> {
+  final Value<String> placement;
+  final Value<String> campaignId;
+  final Value<String> title;
+  final Value<String?> imageUrl;
+  final Value<String> actionType;
+  final Value<String> actionValue;
+  final Value<bool> isHouseAd;
+  final Value<String?> localityId;
+  final Value<DateTime> cachedAt;
+  final Value<int> rowid;
+  const LocalCoreBannersCompanion({
+    this.placement = const Value.absent(),
+    this.campaignId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.imageUrl = const Value.absent(),
+    this.actionType = const Value.absent(),
+    this.actionValue = const Value.absent(),
+    this.isHouseAd = const Value.absent(),
+    this.localityId = const Value.absent(),
+    this.cachedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalCoreBannersCompanion.insert({
+    required String placement,
+    required String campaignId,
+    required String title,
+    this.imageUrl = const Value.absent(),
+    this.actionType = const Value.absent(),
+    this.actionValue = const Value.absent(),
+    this.isHouseAd = const Value.absent(),
+    this.localityId = const Value.absent(),
+    required DateTime cachedAt,
+    this.rowid = const Value.absent(),
+  }) : placement = Value(placement),
+       campaignId = Value(campaignId),
+       title = Value(title),
+       cachedAt = Value(cachedAt);
+  static Insertable<CoreCachedBannerEntity> custom({
+    Expression<String>? placement,
+    Expression<String>? campaignId,
+    Expression<String>? title,
+    Expression<String>? imageUrl,
+    Expression<String>? actionType,
+    Expression<String>? actionValue,
+    Expression<bool>? isHouseAd,
+    Expression<String>? localityId,
+    Expression<DateTime>? cachedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (placement != null) 'placement': placement,
+      if (campaignId != null) 'campaign_id': campaignId,
+      if (title != null) 'title': title,
+      if (imageUrl != null) 'image_url': imageUrl,
+      if (actionType != null) 'action_type': actionType,
+      if (actionValue != null) 'action_value': actionValue,
+      if (isHouseAd != null) 'is_house_ad': isHouseAd,
+      if (localityId != null) 'locality_id': localityId,
+      if (cachedAt != null) 'cached_at': cachedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalCoreBannersCompanion copyWith({
+    Value<String>? placement,
+    Value<String>? campaignId,
+    Value<String>? title,
+    Value<String?>? imageUrl,
+    Value<String>? actionType,
+    Value<String>? actionValue,
+    Value<bool>? isHouseAd,
+    Value<String?>? localityId,
+    Value<DateTime>? cachedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalCoreBannersCompanion(
+      placement: placement ?? this.placement,
+      campaignId: campaignId ?? this.campaignId,
+      title: title ?? this.title,
+      imageUrl: imageUrl ?? this.imageUrl,
+      actionType: actionType ?? this.actionType,
+      actionValue: actionValue ?? this.actionValue,
+      isHouseAd: isHouseAd ?? this.isHouseAd,
+      localityId: localityId ?? this.localityId,
+      cachedAt: cachedAt ?? this.cachedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (placement.present) {
+      map['placement'] = Variable<String>(placement.value);
+    }
+    if (campaignId.present) {
+      map['campaign_id'] = Variable<String>(campaignId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
+    if (actionType.present) {
+      map['action_type'] = Variable<String>(actionType.value);
+    }
+    if (actionValue.present) {
+      map['action_value'] = Variable<String>(actionValue.value);
+    }
+    if (isHouseAd.present) {
+      map['is_house_ad'] = Variable<bool>(isHouseAd.value);
+    }
+    if (localityId.present) {
+      map['locality_id'] = Variable<String>(localityId.value);
+    }
+    if (cachedAt.present) {
+      map['cached_at'] = Variable<DateTime>(cachedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalCoreBannersCompanion(')
+          ..write('placement: $placement, ')
+          ..write('campaignId: $campaignId, ')
+          ..write('title: $title, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('actionType: $actionType, ')
+          ..write('actionValue: $actionValue, ')
+          ..write('isHouseAd: $isHouseAd, ')
+          ..write('localityId: $localityId, ')
+          ..write('cachedAt: $cachedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LocalExpenseHistoryTable extends LocalExpenseHistory
     with TableInfo<$LocalExpenseHistoryTable, ExpenseHistoryEntity> {
   @override
@@ -5133,6 +5769,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalPendingDeletionsTable localPendingDeletions =
       $LocalPendingDeletionsTable(this);
   late final $LocalCachedAdsTable localCachedAds = $LocalCachedAdsTable(this);
+  late final $LocalCoreBannersTable localCoreBanners = $LocalCoreBannersTable(
+    this,
+  );
   late final $LocalExpenseHistoryTable localExpenseHistory =
       $LocalExpenseHistoryTable(this);
   @override
@@ -5147,6 +5786,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localPreferences,
     localPendingDeletions,
     localCachedAds,
+    localCoreBanners,
     localExpenseHistory,
   ];
   @override
@@ -6537,6 +7177,7 @@ typedef $$LocalPreferencesTableCreateCompanionBuilder =
       Value<int> proMaxAiChars,
       Value<double?> monthlyBudgetArs,
       Value<DateTime?> lastSyncedAt,
+      Value<DateTime?> lastCoreActivityAt,
     });
 typedef $$LocalPreferencesTableUpdateCompanionBuilder =
     LocalPreferencesCompanion Function({
@@ -6566,6 +7207,7 @@ typedef $$LocalPreferencesTableUpdateCompanionBuilder =
       Value<int> proMaxAiChars,
       Value<double?> monthlyBudgetArs,
       Value<DateTime?> lastSyncedAt,
+      Value<DateTime?> lastCoreActivityAt,
     });
 
 class $$LocalPreferencesTableFilterComposer
@@ -6704,6 +7346,11 @@ class $$LocalPreferencesTableFilterComposer
 
   ColumnFilters<DateTime> get lastSyncedAt => $composableBuilder(
     column: $table.lastSyncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastCoreActivityAt => $composableBuilder(
+    column: $table.lastCoreActivityAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6846,6 +7493,11 @@ class $$LocalPreferencesTableOrderingComposer
     column: $table.lastSyncedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get lastCoreActivityAt => $composableBuilder(
+    column: $table.lastCoreActivityAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalPreferencesTableAnnotationComposer
@@ -6978,6 +7630,11 @@ class $$LocalPreferencesTableAnnotationComposer
     column: $table.lastSyncedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get lastCoreActivityAt => $composableBuilder(
+    column: $table.lastCoreActivityAt,
+    builder: (column) => column,
+  );
 }
 
 class $$LocalPreferencesTableTableManager
@@ -7043,6 +7700,7 @@ class $$LocalPreferencesTableTableManager
                 Value<int> proMaxAiChars = const Value.absent(),
                 Value<double?> monthlyBudgetArs = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
+                Value<DateTime?> lastCoreActivityAt = const Value.absent(),
               }) => LocalPreferencesCompanion(
                 id: id,
                 city: city,
@@ -7070,6 +7728,7 @@ class $$LocalPreferencesTableTableManager
                 proMaxAiChars: proMaxAiChars,
                 monthlyBudgetArs: monthlyBudgetArs,
                 lastSyncedAt: lastSyncedAt,
+                lastCoreActivityAt: lastCoreActivityAt,
               ),
           createCompanionCallback:
               ({
@@ -7099,6 +7758,7 @@ class $$LocalPreferencesTableTableManager
                 Value<int> proMaxAiChars = const Value.absent(),
                 Value<double?> monthlyBudgetArs = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
+                Value<DateTime?> lastCoreActivityAt = const Value.absent(),
               }) => LocalPreferencesCompanion.insert(
                 id: id,
                 city: city,
@@ -7126,6 +7786,7 @@ class $$LocalPreferencesTableTableManager
                 proMaxAiChars: proMaxAiChars,
                 monthlyBudgetArs: monthlyBudgetArs,
                 lastSyncedAt: lastSyncedAt,
+                lastCoreActivityAt: lastCoreActivityAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -7712,6 +8373,311 @@ typedef $$LocalCachedAdsTableProcessedTableManager =
       CachedAdEntity,
       PrefetchHooks Function()
     >;
+typedef $$LocalCoreBannersTableCreateCompanionBuilder =
+    LocalCoreBannersCompanion Function({
+      required String placement,
+      required String campaignId,
+      required String title,
+      Value<String?> imageUrl,
+      Value<String> actionType,
+      Value<String> actionValue,
+      Value<bool> isHouseAd,
+      Value<String?> localityId,
+      required DateTime cachedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalCoreBannersTableUpdateCompanionBuilder =
+    LocalCoreBannersCompanion Function({
+      Value<String> placement,
+      Value<String> campaignId,
+      Value<String> title,
+      Value<String?> imageUrl,
+      Value<String> actionType,
+      Value<String> actionValue,
+      Value<bool> isHouseAd,
+      Value<String?> localityId,
+      Value<DateTime> cachedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalCoreBannersTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalCoreBannersTable> {
+  $$LocalCoreBannersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get placement => $composableBuilder(
+    column: $table.placement,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get campaignId => $composableBuilder(
+    column: $table.campaignId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actionValue => $composableBuilder(
+    column: $table.actionValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isHouseAd => $composableBuilder(
+    column: $table.isHouseAd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localityId => $composableBuilder(
+    column: $table.localityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalCoreBannersTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalCoreBannersTable> {
+  $$LocalCoreBannersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get placement => $composableBuilder(
+    column: $table.placement,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get campaignId => $composableBuilder(
+    column: $table.campaignId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actionValue => $composableBuilder(
+    column: $table.actionValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isHouseAd => $composableBuilder(
+    column: $table.isHouseAd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localityId => $composableBuilder(
+    column: $table.localityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalCoreBannersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalCoreBannersTable> {
+  $$LocalCoreBannersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get placement =>
+      $composableBuilder(column: $table.placement, builder: (column) => column);
+
+  GeneratedColumn<String> get campaignId => $composableBuilder(
+    column: $table.campaignId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actionValue => $composableBuilder(
+    column: $table.actionValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isHouseAd =>
+      $composableBuilder(column: $table.isHouseAd, builder: (column) => column);
+
+  GeneratedColumn<String> get localityId => $composableBuilder(
+    column: $table.localityId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cachedAt =>
+      $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+}
+
+class $$LocalCoreBannersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalCoreBannersTable,
+          CoreCachedBannerEntity,
+          $$LocalCoreBannersTableFilterComposer,
+          $$LocalCoreBannersTableOrderingComposer,
+          $$LocalCoreBannersTableAnnotationComposer,
+          $$LocalCoreBannersTableCreateCompanionBuilder,
+          $$LocalCoreBannersTableUpdateCompanionBuilder,
+          (
+            CoreCachedBannerEntity,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalCoreBannersTable,
+              CoreCachedBannerEntity
+            >,
+          ),
+          CoreCachedBannerEntity,
+          PrefetchHooks Function()
+        > {
+  $$LocalCoreBannersTableTableManager(
+    _$AppDatabase db,
+    $LocalCoreBannersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalCoreBannersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalCoreBannersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalCoreBannersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> placement = const Value.absent(),
+                Value<String> campaignId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
+                Value<String> actionType = const Value.absent(),
+                Value<String> actionValue = const Value.absent(),
+                Value<bool> isHouseAd = const Value.absent(),
+                Value<String?> localityId = const Value.absent(),
+                Value<DateTime> cachedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCoreBannersCompanion(
+                placement: placement,
+                campaignId: campaignId,
+                title: title,
+                imageUrl: imageUrl,
+                actionType: actionType,
+                actionValue: actionValue,
+                isHouseAd: isHouseAd,
+                localityId: localityId,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String placement,
+                required String campaignId,
+                required String title,
+                Value<String?> imageUrl = const Value.absent(),
+                Value<String> actionType = const Value.absent(),
+                Value<String> actionValue = const Value.absent(),
+                Value<bool> isHouseAd = const Value.absent(),
+                Value<String?> localityId = const Value.absent(),
+                required DateTime cachedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCoreBannersCompanion.insert(
+                placement: placement,
+                campaignId: campaignId,
+                title: title,
+                imageUrl: imageUrl,
+                actionType: actionType,
+                actionValue: actionValue,
+                isHouseAd: isHouseAd,
+                localityId: localityId,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalCoreBannersTable, CoreCachedBannerEntity>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalCoreBannersTable,
+                    CoreCachedBannerEntity
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalCoreBannersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalCoreBannersTable,
+      CoreCachedBannerEntity,
+      $$LocalCoreBannersTableFilterComposer,
+      $$LocalCoreBannersTableOrderingComposer,
+      $$LocalCoreBannersTableAnnotationComposer,
+      $$LocalCoreBannersTableCreateCompanionBuilder,
+      $$LocalCoreBannersTableUpdateCompanionBuilder,
+      (
+        CoreCachedBannerEntity,
+        BaseReferences<
+          _$AppDatabase,
+          $LocalCoreBannersTable,
+          CoreCachedBannerEntity
+        >,
+      ),
+      CoreCachedBannerEntity,
+      PrefetchHooks Function()
+    >;
 typedef $$LocalExpenseHistoryTableCreateCompanionBuilder =
     LocalExpenseHistoryCompanion Function({
       required String id,
@@ -8001,6 +8967,8 @@ class $AppDatabaseManager {
       $$LocalPendingDeletionsTableTableManager(_db, _db.localPendingDeletions);
   $$LocalCachedAdsTableTableManager get localCachedAds =>
       $$LocalCachedAdsTableTableManager(_db, _db.localCachedAds);
+  $$LocalCoreBannersTableTableManager get localCoreBanners =>
+      $$LocalCoreBannersTableTableManager(_db, _db.localCoreBanners);
   $$LocalExpenseHistoryTableTableManager get localExpenseHistory =>
       $$LocalExpenseHistoryTableTableManager(_db, _db.localExpenseHistory);
 }

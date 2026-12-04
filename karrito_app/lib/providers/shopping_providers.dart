@@ -13,6 +13,7 @@ import '../data/repositories/shopping_repository.dart';
 import '../data/services/ads_cascade_service.dart';
 import '../data/services/ai_classifier_service.dart';
 import '../data/services/auth_service.dart';
+import '../data/services/core_lifecycle_service.dart';
 import '../data/services/media_capture_service.dart';
 import '../data/services/share_service.dart';
 import '../data/services/subscription_service.dart';
@@ -139,6 +140,24 @@ final cachedAdsProvider = StreamProvider<List<CachedAdEntity>>((ref) {
   return ref.watch(adsCascadeServiceProvider).watchCachedAds();
 });
 
+final coreBannersProvider = StreamProvider<List<CoreCachedBannerEntity>>((ref) {
+  return ref.watch(adsCascadeServiceProvider).watchCoreBanners();
+});
+
+class CoreAppGateNotifier extends Notifier<CoreAppGateState> {
+  @override
+  CoreAppGateState build() => const CoreAppGateState.allowed();
+
+  void update(CoreAppGateState next) {
+    state = next;
+  }
+}
+
+final coreAppGateProvider =
+    NotifierProvider<CoreAppGateNotifier, CoreAppGateState>(
+      CoreAppGateNotifier.new,
+    );
+
 final expenseHistoryProvider = StreamProvider<List<ExpenseHistoryEntity>>((
   ref,
 ) {
@@ -173,21 +192,26 @@ final activeBannerDecisionProvider = Provider<AdCascadeDecision>((ref) {
   if (prefs == null) {
     return const AdCascadeDecision.none();
   }
-  final ads = ref.watch(cachedAdsProvider).value ?? const <CachedAdEntity>[];
-  return AdsCascadeSelector.resolveBanner(
-    cachedAds: ads,
-    userCity: prefs.city,
+  final banners =
+      ref.watch(coreBannersProvider).value ?? const <CoreCachedBannerEntity>[];
+  return AdsCascadeSelector.resolveCorePlacement(
+    coreBanners: banners,
+    placement: CoreAdPlacement.homeBanner,
     planTier: prefs.planTier,
   );
 });
 
 final activeInterstitialDecisionProvider = Provider<AdCascadeDecision>((ref) {
   final prefs = ref.watch(preferencesProvider).value;
-  final ads = ref.watch(cachedAdsProvider).value ?? const <CachedAdEntity>[];
-  return AdsCascadeSelector.resolveInterstitial(
-    cachedAds: ads,
-    userCity: prefs?.city ?? StoreHierarchy.defaultCity,
-    planTier: prefs?.planTier ?? KarritoPlanTier.free,
+  if (prefs == null) {
+    return const AdCascadeDecision.none();
+  }
+  final banners =
+      ref.watch(coreBannersProvider).value ?? const <CoreCachedBannerEntity>[];
+  return AdsCascadeSelector.resolveCorePlacement(
+    coreBanners: banners,
+    placement: CoreAdPlacement.interstitial,
+    planTier: prefs.planTier,
   );
 });
 
@@ -687,6 +711,9 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       try {
         await _sync.syncAll();
         ref.read(accountStatusProvider.notifier).refresh();
+        unawaited(
+          recordCoreActivityIfNeeded(force: true, localityOverride: city),
+        );
         _emitFeedback(AppStrings.googleLinkedNotice);
       } catch (syncError, stack) {
         debugPrint(
@@ -1277,10 +1304,27 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     }
   }
 
+  Future<void> recordCoreActivityIfNeeded({
+    bool force = false,
+    String? localityOverride,
+  }) async {
+    if (!ref.read(isOnlineProvider)) return;
+    final prefs = ref.read(preferencesProvider).value;
+    final rawLocality =
+        localityOverride ??
+        (prefs?.onboardingCompleted == true ? prefs?.city : null);
+    final outcome = await ref
+        .read(coreLifecycleServiceProvider)
+        .recordActivityIfNeeded(rawLocality: rawLocality, force: force);
+    if (outcome != null && !outcome.skippedByThrottle) {
+      ref.read(coreAppGateProvider.notifier).update(outcome.gateState);
+    }
+  }
+
   Future<void> refreshPlanAndAds() async {
     if (!ref.read(isOnlineProvider)) return;
-    final city =
-        ref.read(preferencesProvider).value?.city ?? StoreHierarchy.defaultCity;
+    final prefs = ref.read(preferencesProvider).value;
+    final rawLocality = prefs?.onboardingCompleted == true ? prefs?.city : null;
     final subService = ref.read(subscriptionServiceProvider);
     final auth = ref.read(authServiceProvider);
 
@@ -1290,7 +1334,10 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       await _repo.updatePreferences(planTier: rcTier);
     }
     await _sync.refreshAccountPlanAndConfig();
-    await ref.read(adsCascadeServiceProvider).refreshLocalAds(city);
+    final effectiveTier = ref.read(effectivePlanTierProvider);
+    await ref
+        .read(adsCascadeServiceProvider)
+        .refreshLocalAds(rawLocality, planTier: effectiveTier);
   }
 
   Future<void> refreshFromPull() async {
@@ -1452,7 +1499,15 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     await _repo.updatePreferences(city: city);
     _triggerBackgroundSync();
     if (ref.read(isOnlineProvider)) {
-      unawaited(ref.read(adsCascadeServiceProvider).refreshLocalAds(city));
+      final effectiveTier = ref.read(effectivePlanTierProvider);
+      unawaited(
+        recordCoreActivityIfNeeded(force: true, localityOverride: city),
+      );
+      unawaited(
+        ref
+            .read(adsCascadeServiceProvider)
+            .refreshLocalAds(city, planTier: effectiveTier),
+      );
     }
   }
 
@@ -1473,6 +1528,17 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       onboardingCompleted: true,
     );
     _triggerBackgroundSync();
+    if (ref.read(isOnlineProvider)) {
+      final effectiveTier = ref.read(effectivePlanTierProvider);
+      unawaited(
+        recordCoreActivityIfNeeded(force: true, localityOverride: city),
+      );
+      unawaited(
+        ref
+            .read(adsCascadeServiceProvider)
+            .refreshLocalAds(city, planTier: effectiveTier),
+      );
+    }
   }
 
   Future<void> setLocalDisplayName(String displayName) async {

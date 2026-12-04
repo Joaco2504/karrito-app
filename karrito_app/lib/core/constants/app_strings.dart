@@ -535,12 +535,36 @@ class AppStrings {
 
   // Phase 5: Local ads cascade & interstitial
   static const String sponsoredLocalBadge = 'Comercio local auspiciado';
+  static const String houseAdBadge = 'Recomendado';
   static const String regionalOfferBadge = 'Oferta regional';
   static String adSkipIn(int seconds) => 'Saltar en ${seconds}s';
   static const String adCloseButton = 'Cerrar';
   static const String adOpenOfferCta = 'Ver oferta del comercio';
+  static const String adOpenDetailsCta = 'Ver más';
   static const String adWhatsAppCta = 'Pedir por WhatsApp al comercio';
   static const String adMapsCta = 'Cómo llegar con Google Maps';
+
+  // Core platform lifecycle blocking gates
+  static const String coreMaintenanceTitle = 'Estamos en mantenimiento';
+  static const String coreMaintenanceDefaultBody =
+      'Estamos mejorando Karrito para que funcione más rápido. Volvé a probar en unos minutos.';
+  static const String coreDisabledTitle = 'Aplicación no disponible';
+  static const String coreDisabledDefaultBody =
+      'Karrito está pausada temporalmente. Probá de nuevo más tarde.';
+  static const String coreUpdateRequiredTitle = 'Actualizá Karrito para seguir';
+  static String coreUpdateRequiredBody({String? minVersion}) {
+    final trimmed = minVersion?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      return 'Necesitás actualizar a la versión $trimmed o superior desde Google Play para seguir usando tus listas.';
+    }
+    return 'Hay una versión nueva obligatoria disponible en Google Play. Actualizá la aplicación para continuar.';
+  }
+
+  static const String coreUpdateButton = 'Actualizar en Google Play';
+  static const String coreAccountBlockedTitle = 'Tu cuenta está suspendida';
+  static const String coreAccountBlockedBody =
+      'El acceso a Karrito se encuentra suspendido para esta cuenta. Si creés que es un error, escribinos desde Soporte.';
+  static const String coreRetryButton = 'Volver a comprobar';
   static const String adUpsellTitle = '¿Querés comprar sin anuncios?';
   static const String adUpsellSubtitle =
       'Pasate a Karrito Básico o Pro desde \$ 2 USD/mes.';

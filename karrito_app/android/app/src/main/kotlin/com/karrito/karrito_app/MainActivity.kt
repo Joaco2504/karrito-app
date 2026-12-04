@@ -117,6 +117,7 @@ class MainActivity : FlutterActivity() {
         } else {
             "Android API ${Build.VERSION.SDK_INT}"
         }
+        var versionName = "1.0.0"
         val appVersion = try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(
@@ -132,12 +133,14 @@ class MainActivity : FlutterActivity() {
                 info.versionCode.toLong()
             }
             val name = info.versionName ?: "1.0.0"
+            versionName = name
             "$name+$code"
         } catch (_: Throwable) {
             "1.0.0"
         }
         return mapOf(
             "appVersion" to appVersion,
+            "versionName" to versionName,
             "deviceModel" to combinedModel,
             "androidVersion" to androidVersion,
         )

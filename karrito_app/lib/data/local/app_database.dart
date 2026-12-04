@@ -134,9 +134,29 @@ class LocalPreferences extends Table {
       integer().withDefault(const Constant(MonetizationConfig.proMaxAiChars))();
   RealColumn get monthlyBudgetArs => real().nullable()();
   DateTimeColumn get lastSyncedAt => dateTime().nullable()();
+  DateTimeColumn get lastCoreActivityAt => dateTime().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('CoreCachedBannerEntity')
+class LocalCoreBanners extends Table {
+  @override
+  String get tableName => 'local_core_banners';
+
+  TextColumn get placement => text()();
+  TextColumn get campaignId => text()();
+  TextColumn get title => text()();
+  TextColumn get imageUrl => text().nullable()();
+  TextColumn get actionType => text().withDefault(const Constant('none'))();
+  TextColumn get actionValue => text().withDefault(const Constant(''))();
+  BoolColumn get isHouseAd => boolean().withDefault(const Constant(false))();
+  TextColumn get localityId => text().nullable()();
+  DateTimeColumn get cachedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {placement};
 }
 
 @DataClassName('CachedAdEntity')
@@ -200,6 +220,7 @@ class LocalPendingDeletions extends Table {
     LocalPreferences,
     LocalPendingDeletions,
     LocalCachedAds,
+    LocalCoreBanners,
     LocalExpenseHistory,
   ],
 )
@@ -207,7 +228,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration {
@@ -379,6 +400,14 @@ class AppDatabase extends _$AppDatabase {
               localPreferences,
               localPreferences.enterKeySubmits,
             );
+          }
+          if (from < 11) {
+            await _addColumnIfMissing(
+              m,
+              localPreferences,
+              localPreferences.lastCoreActivityAt,
+            );
+            await _createTableIfMissing(m, localCoreBanners);
           }
         } catch (e, st) {
           ErrorReporterService.instance.recordAndReport(

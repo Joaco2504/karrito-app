@@ -90,13 +90,39 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
 
     _showingInterstitial = true;
     try {
-      if (decision.source == AdSlotSource.localAd && decision.localAd != null) {
+      if (decision.source == AdSlotSource.localAd &&
+          decision.coreBanner != null) {
+        final banner = decision.coreBanner!;
+        final adsService = ref.read(adsCascadeServiceProvider);
+        await LocalInterstitialDialog.showCore(
+          context: context,
+          banner: banner,
+          onImpression: () => unawaited(
+            adsService.recordImpression(
+              banner.campaignId,
+              placement: CoreAdPlacement.interstitial,
+            ),
+          ),
+          onClick: () => unawaited(adsService.recordClick(banner.campaignId)),
+          onViewPlans: () {
+            if (mounted) {
+              unawaited(PlansScreen.open(context));
+            }
+          },
+        );
+      } else if (decision.source == AdSlotSource.localAd &&
+          decision.localAd != null) {
         final ad = decision.localAd!;
         final adsService = ref.read(adsCascadeServiceProvider);
         await LocalInterstitialDialog.show(
           context: context,
           ad: ad,
-          onImpression: () => unawaited(adsService.recordImpression(ad.id)),
+          onImpression: () => unawaited(
+            adsService.recordImpression(
+              ad.id,
+              placement: CoreAdPlacement.interstitial,
+            ),
+          ),
           onClick: () => unawaited(adsService.recordClick(ad.id)),
           onViewPlans: () {
             if (mounted) {

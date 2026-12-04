@@ -7,29 +7,52 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/monetization_config.dart';
+import '../../core/config/supabase_config.dart';
+import '../../domain/services/core_ad_action_handler.dart';
+import '../../domain/services/core_locality_helper.dart';
 import '../../domain/services/safe_url_validator.dart';
 import '../local/app_database.dart';
 import 'subscription_service.dart';
+
+/// Placements oficiales del RPC `core.get_active_banner`.
+class CoreAdPlacement {
+  CoreAdPlacement._();
+
+  static const String homeBanner = 'home_banner';
+  static const String interstitial = 'interstitial';
+}
 
 /// Resolved ad slot outcome from the local-first cascade.
 enum AdSlotSource { none, localAd, admob }
 
 class AdCascadeDecision {
-  const AdCascadeDecision.none() : source = AdSlotSource.none, localAd = null;
+  const AdCascadeDecision.none()
+    : source = AdSlotSource.none,
+      localAd = null,
+      coreBanner = null;
   const AdCascadeDecision.local(CachedAdEntity ad)
     : source = AdSlotSource.localAd,
-      localAd = ad;
-  const AdCascadeDecision.admob() : source = AdSlotSource.admob, localAd = null;
+      localAd = ad,
+      coreBanner = null;
+  const AdCascadeDecision.coreBanner(CoreCachedBannerEntity banner)
+    : source = AdSlotSource.localAd,
+      localAd = null,
+      coreBanner = banner;
+  const AdCascadeDecision.admob()
+    : source = AdSlotSource.admob,
+      localAd = null,
+      coreBanner = null;
 
   final AdSlotSource source;
   final CachedAdEntity? localAd;
+  final CoreCachedBannerEntity? coreBanner;
 }
 
 /// Pure, deterministic cascade selector:
-/// - Paid tiers (`basic_2usd`, `pro_3usd`) NEVER see ads.
-/// - Free users see local active, non-expired ads matching their city (or `'Todas'`),
-///   always prioritizing `featured_5usd` over `banner_3usd` and exact city over `'Todas'`.
-/// - Falls back to Google AdMob when no matching local ad is cached/active.
+/// - Paid tiers (`basic_2usd` / `no_ads`, `pro_3usd` / `premium`) NEVER see
+///   local banners, house ads, or Google AdMob.
+/// - Free users see the active cached `core` banner for the placement
+///   (`home_banner` / `interstitial`), falling back to Google AdMob when empty.
 class AdsCascadeSelector {
   AdsCascadeSelector._();
 
@@ -37,8 +60,33 @@ class AdsCascadeSelector {
   static const String tierBanner = 'banner_3usd';
   static const String allCitiesKey = 'Todas';
 
-  static bool shouldShowAds(String planTier) =>
-      planTier == KarritoPlanTier.free;
+  static bool shouldShowAds(String planTier) {
+    final normalized = planTier.trim().toLowerCase();
+    return normalized == KarritoPlanTier.free;
+  }
+
+  /// Resuelve el anuncio activo desde el caché local de `core.get_active_banner`.
+  /// Para planes `no_ads` (`basic_2usd`) o `premium` (`pro_3usd`), siempre
+  /// devuelve `AdCascadeDecision.none()` (ni banner local ni AdMob).
+  static AdCascadeDecision resolveCorePlacement({
+    required List<CoreCachedBannerEntity> coreBanners,
+    required String placement,
+    required String planTier,
+  }) {
+    if (!shouldShowAds(planTier)) {
+      return const AdCascadeDecision.none();
+    }
+
+    for (final banner in coreBanners) {
+      if (banner.placement == placement &&
+          banner.campaignId.trim().isNotEmpty &&
+          banner.title.trim().isNotEmpty) {
+        return AdCascadeDecision.coreBanner(banner);
+      }
+    }
+
+    return const AdCascadeDecision.admob();
+  }
 
   static String _fold(String input) {
     const accents = 'áéíóúüñÁÉÍÓÚÜÑ';
@@ -133,29 +181,108 @@ class AdsCascadeSelector {
   }
 }
 
+typedef CoreBannerRpcInvoker =
+    Future<dynamic> Function(Map<String, dynamic> params);
+typedef CoreTrackAdEventRpcInvoker =
+    Future<void> Function(Map<String, dynamic> params);
+typedef CoreImagePrefetcher = Future<void> Function(String imageUrl);
+
 abstract interface class AdsCascadeService {
   Future<void> initializeMobileAdsSafely();
   Stream<List<CachedAdEntity>> watchCachedAds();
-  Future<void> refreshLocalAds(String userCity);
-  Future<void> recordImpression(String adId);
-  Future<void> recordClick(String adId);
+  Stream<List<CoreCachedBannerEntity>> watchCoreBanners();
+  Future<void> refreshLocalAds(String? userCity, {String? planTier});
+  Future<void> recordImpression(
+    String campaignId, {
+    String placement = CoreAdPlacement.homeBanner,
+  });
+  Future<void> recordClick(String campaignId);
   Future<void> preloadAdMobInterstitial();
   Future<bool> showAdMobInterstitialIfReady();
   Future<void> dispose();
 }
 
-/// Downloads active local ads from `karrito.local_ads`, caches metadata in Drift
-/// (`local_cached_ads`) and artwork files on disk (`DefaultCacheManager`) for
-/// offline availability inside supermarkets, records impressions/clicks via RPC,
-/// and manages AdMob fallback interstitials.
+/// Obtiene los anuncios activos exclusivamente a través del RPC
+/// `core.get_active_banner` (`home_banner` e `interstitial`), cachea el último
+/// anuncio válido por placement en Drift (`local_core_banners`) y sus imágenes
+/// en disco (`DefaultCacheManager`) para uso sin señal, y registra impresiones
+/// (deduplicadas en memoria) y clics mediante `core.track_ad_event`.
 class SupabaseAdsCascadeService implements AdsCascadeService {
-  SupabaseAdsCascadeService({required this.db, required this.client});
+  SupabaseAdsCascadeService({
+    required this.db,
+    required this.client,
+    @visibleForTesting this.getActiveBannerRpc,
+    @visibleForTesting this.trackAdEventRpc,
+    @visibleForTesting this.imagePrefetcher,
+    @visibleForTesting DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  static const Duration _rpcTimeout = Duration(seconds: 6);
 
   final AppDatabase db;
   final SupabaseClient? client;
+
+  @visibleForTesting
+  final CoreBannerRpcInvoker? getActiveBannerRpc;
+
+  @visibleForTesting
+  final CoreTrackAdEventRpcInvoker? trackAdEventRpc;
+
+  @visibleForTesting
+  final CoreImagePrefetcher? imagePrefetcher;
+
+  final DateTime Function() _clock;
+
+  final Set<String> _trackedImpressionKeys = <String>{};
   bool _mobileAdsInitialized = false;
   InterstitialAd? _cachedAdMobInterstitial;
   bool _loadingInterstitial = false;
+
+  @visibleForTesting
+  static LocalCoreBannersCompanion? parseCoreBannerResponse({
+    required dynamic rawResponse,
+    required String placement,
+    required String? localitySlug,
+    required DateTime cachedAt,
+  }) {
+    Map<String, dynamic>? row;
+    if (rawResponse is Map) {
+      row = Map<String, dynamic>.from(rawResponse);
+    } else if (rawResponse is List && rawResponse.isNotEmpty) {
+      final first = rawResponse.first;
+      if (first is Map) {
+        row = Map<String, dynamic>.from(first);
+      }
+    }
+    if (row == null) return null;
+
+    final campaignId = row['campaign_id']?.toString().trim() ?? '';
+    final title = row['title']?.toString().trim() ?? '';
+    if (campaignId.isEmpty || title.isEmpty) return null;
+
+    final rawImageUrl = row['image_url']?.toString().trim();
+    final safeImageUrl = SafeUrlValidator.isSafeHttpsImageUrl(rawImageUrl)
+        ? rawImageUrl
+        : null;
+
+    final actionType = CoreAdActionHandler.normalizeActionType(
+      row['action_type']?.toString(),
+    );
+    final actionValue = row['action_value']?.toString().trim() ?? '';
+    final isHouseAd = row['is_house_ad'] == true;
+
+    return LocalCoreBannersCompanion.insert(
+      placement: placement,
+      campaignId: campaignId,
+      title: title,
+      imageUrl: Value<String?>(safeImageUrl),
+      actionType: Value<String>(actionType),
+      actionValue: Value<String>(actionValue),
+      isHouseAd: Value<bool>(isHouseAd),
+      localityId: Value<String?>(localitySlug),
+      cachedAt: cachedAt,
+    );
+  }
 
   @override
   Future<void> initializeMobileAdsSafely() async {
@@ -174,128 +301,139 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
   }
 
   @override
-  Future<void> refreshLocalAds(String userCity) async {
+  Stream<List<CoreCachedBannerEntity>> watchCoreBanners() {
+    return db.select(db.localCoreBanners).watch();
+  }
+
+  Future<void> _refreshPlacement({
+    required String placement,
+    required String? localitySlug,
+  }) async {
     final activeClient = client;
-    if (activeClient == null) return;
+    if (getActiveBannerRpc == null && activeClient == null) return;
+
     try {
-      final nowIso = DateTime.now().toUtc().toIso8601String();
-      final rows = List<Map<String, dynamic>>.from(
-        await activeClient
-            .from('local_ads')
-            .select(
-              'id, business_name, city, tier, banner_url, interstitial_url, action_url, expires_at, is_active',
-            )
-            .eq('is_active', true)
-            .gt('expires_at', nowIso),
+      final params = <String, dynamic>{
+        'p_app_id': SupabaseConfig.coreAppId,
+        'p_locality_id': localitySlug,
+        'p_placement': placement,
+      };
+      final dynamic raw =
+          await (getActiveBannerRpc != null
+                  ? getActiveBannerRpc!(params)
+                  : activeClient!
+                        .schema(SupabaseConfig.coreSchema)
+                        .rpc<dynamic>('get_active_banner', params: params))
+              .timeout(_rpcTimeout);
+
+      final parsed = parseCoreBannerResponse(
+        rawResponse: raw,
+        placement: placement,
+        localitySlug: localitySlug,
+        cachedAt: _clock().toUtc(),
       );
 
-      final now = DateTime.now();
-      final companions = <LocalCachedAdsCompanion>[];
-      final urlsToPrefetch = <String>[];
-
-      for (final row in rows) {
-        final id = row['id']?.toString() ?? '';
-        final businessName = row['business_name']?.toString().trim() ?? '';
-        final city = row['city']?.toString().trim() ?? '';
-        final tier = row['tier']?.toString().trim() ?? 'banner_3usd';
-        final actionUrl = row['action_url']?.toString().trim() ?? '';
-        final expiresAt = DateTime.tryParse(
-          row['expires_at']?.toString() ?? '',
-        );
-        if (id.isEmpty ||
-            businessName.isEmpty ||
-            city.isEmpty ||
-            SafeUrlValidator.parseSafeAdUri(actionUrl) == null ||
-            expiresAt == null) {
-          continue;
-        }
-        final rawBannerUrl = row['banner_url']?.toString().trim();
-        final rawInterstitialUrl = row['interstitial_url']?.toString().trim();
-        final bannerUrl = SafeUrlValidator.isSafeHttpsImageUrl(rawBannerUrl)
-            ? rawBannerUrl
-            : null;
-        final interstitialUrl =
-            SafeUrlValidator.isSafeHttpsImageUrl(rawInterstitialUrl)
-            ? rawInterstitialUrl
-            : null;
-
-        companions.add(
-          LocalCachedAdsCompanion.insert(
-            id: id,
-            businessName: businessName,
-            city: city,
-            tier: tier,
-            bannerUrl: Value(
-              bannerUrl != null && bannerUrl.isNotEmpty ? bannerUrl : null,
-            ),
-            interstitialUrl: Value(
-              interstitialUrl != null && interstitialUrl.isNotEmpty
-                  ? interstitialUrl
-                  : null,
-            ),
-            actionUrl: actionUrl,
-            expiresAt: expiresAt,
-            isActive: Value(row['is_active'] == true),
-            cachedAt: now,
-          ),
-        );
-
-        if (bannerUrl != null && bannerUrl.isNotEmpty) {
-          urlsToPrefetch.add(bannerUrl);
-        }
-        if (interstitialUrl != null && interstitialUrl.isNotEmpty) {
-          urlsToPrefetch.add(interstitialUrl);
-        }
+      if (parsed == null) {
+        // RPC succeeded and returned empty -> no active campaign for this placement.
+        await (db.delete(
+          db.localCoreBanners,
+        )..where((t) => t.placement.equals(placement))).go();
+        return;
       }
 
-      await db.transaction(() async {
-        await db.delete(db.localCachedAds).go();
-        if (companions.isNotEmpty) {
-          await db.batch((b) => b.insertAll(db.localCachedAds, companions));
-        }
-      });
+      await db.into(db.localCoreBanners).insertOnConflictUpdate(parsed);
 
-      // Prefetch artwork to disk cache so local ads stay visible without signal.
-      for (final url in urlsToPrefetch) {
-        unawaited(
-          DefaultCacheManager().downloadFile(url).then<void>((_) {}).catchError(
-            (Object e) {
-              debugPrint('Karrito local ad image prefetch skipped: $e');
-            },
-          ),
-        );
+      final imageUrl = parsed.imageUrl.value;
+      if (imageUrl != null && imageUrl.isNotEmpty) {
+        unawaited(_prefetchImageSafely(imageUrl));
       }
     } catch (e) {
-      debugPrint('Karrito refreshLocalAds skipped (keeping cached ads): $e');
+      // Corte de red o timeout: conservar silenciosamente el último anuncio cacheado.
+      debugPrint(
+        'Karrito core.get_active_banner($placement) skipped (keeping cached banner): $e',
+      );
+    }
+  }
+
+  Future<void> _prefetchImageSafely(String imageUrl) async {
+    try {
+      if (imagePrefetcher != null) {
+        await imagePrefetcher!(imageUrl);
+        return;
+      }
+      await DefaultCacheManager().downloadFile(imageUrl);
+    } catch (e) {
+      debugPrint('Karrito core ad image prefetch skipped: $e');
     }
   }
 
   @override
-  Future<void> recordImpression(String adId) async {
+  Future<void> refreshLocalAds(String? userCity, {String? planTier}) async {
+    if (planTier != null && !AdsCascadeSelector.shouldShowAds(planTier)) {
+      await db.delete(db.localCoreBanners).go();
+      return;
+    }
+
+    final localitySlug = CoreLocalityHelper.normalizeLocalityId(userCity);
+    await Future.wait<void>(<Future<void>>[
+      _refreshPlacement(
+        placement: CoreAdPlacement.homeBanner,
+        localitySlug: localitySlug,
+      ),
+      _refreshPlacement(
+        placement: CoreAdPlacement.interstitial,
+        localitySlug: localitySlug,
+      ),
+    ]);
+  }
+
+  Future<void> _sendTrackAdEvent({
+    required String campaignId,
+    required String eventType,
+  }) async {
+    final trimmedId = campaignId.trim();
+    if (trimmedId.isEmpty) return;
+
     final activeClient = client;
-    if (activeClient == null) return;
+    if (trackAdEventRpc == null && activeClient == null) return;
+
+    final params = <String, dynamic>{
+      'p_campaign_id': trimmedId,
+      'p_app_id': SupabaseConfig.coreAppId,
+      'p_event_type': eventType,
+    };
+
     try {
-      await activeClient.rpc(
-        'increment_ad_impression',
-        params: <String, dynamic>{'p_ad_id': adId},
-      );
+      if (trackAdEventRpc != null) {
+        await trackAdEventRpc!(params).timeout(_rpcTimeout);
+      } else {
+        await activeClient!
+            .schema(SupabaseConfig.coreSchema)
+            .rpc<dynamic>('track_ad_event', params: params)
+            .timeout(_rpcTimeout);
+      }
     } catch (e) {
-      debugPrint('Karrito increment_ad_impression skipped: $e');
+      debugPrint('Karrito core.track_ad_event($eventType) skipped: $e');
     }
   }
 
   @override
-  Future<void> recordClick(String adId) async {
-    final activeClient = client;
-    if (activeClient == null) return;
-    try {
-      await activeClient.rpc(
-        'increment_ad_click',
-        params: <String, dynamic>{'p_ad_id': adId},
-      );
-    } catch (e) {
-      debugPrint('Karrito increment_ad_click skipped: $e');
+  Future<void> recordImpression(
+    String campaignId, {
+    String placement = CoreAdPlacement.homeBanner,
+  }) async {
+    final trimmedId = campaignId.trim();
+    if (trimmedId.isEmpty) return;
+    final dedupKey = '$placement::$trimmedId';
+    if (!_trackedImpressionKeys.add(dedupKey)) {
+      return;
     }
+    await _sendTrackAdEvent(campaignId: trimmedId, eventType: 'impression');
+  }
+
+  @override
+  Future<void> recordClick(String campaignId) async {
+    await _sendTrackAdEvent(campaignId: campaignId, eventType: 'click');
   }
 
   @override

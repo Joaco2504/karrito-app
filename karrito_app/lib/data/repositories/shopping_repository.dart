@@ -1416,6 +1416,7 @@ class ShoppingRepository {
       await _db.delete(_db.localAisleOrder).go();
       await _db.delete(_db.localPendingDeletions).go();
       await _db.delete(_db.localExpenseHistory).go();
+      await _db.delete(_db.localCoreBanners).go();
 
       final aisleEntries = StoreHierarchy.seedAisleOrder()
           .map(
@@ -1477,6 +1478,7 @@ class ShoppingRepository {
               proMaxAiChars: Value(MonetizationConfig.proMaxAiChars),
               monthlyBudgetArs: Value<double?>(null),
               lastSyncedAt: Value<DateTime?>(null),
+              lastCoreActivityAt: Value<DateTime?>(null),
             ),
           );
     });
