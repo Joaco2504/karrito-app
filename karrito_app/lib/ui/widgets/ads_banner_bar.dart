@@ -35,7 +35,7 @@ class KarritoAdsBannerBar extends ConsumerStatefulWidget {
 }
 
 class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
-  String? _lastImpressionCampaignId;
+  final Set<String> _trackedImpressionIds = <String>{};
   BannerAd? _adMobBanner;
   bool _adMobLoaded = false;
   bool _adMobRequested = false;
@@ -85,17 +85,14 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
   }
 
   void _trackImpressionOnce(String campaignId) {
-    if (_lastImpressionCampaignId == campaignId) return;
-    _lastImpressionCampaignId = campaignId;
+    final trimmed = campaignId.trim();
+    if (trimmed.isEmpty || !_trackedImpressionIds.add(trimmed)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(
           ref
               .read(adsCascadeServiceProvider)
-              .recordImpression(
-                campaignId,
-                placement: CoreAdPlacement.homeBanner,
-              ),
+              .recordImpression(trimmed, placement: CoreAdPlacement.homeBanner),
         );
       }
     });
@@ -156,7 +153,9 @@ class _KarritoAdsBannerBarState extends ConsumerState<KarritoAdsBannerBar> {
 
       return _BannerShell(
         key: const ValueKey<String>('core_home_banner_card'),
-        title: banner.title,
+        title: banner.title.trim().isNotEmpty
+            ? banner.title.trim()
+            : (banner.isHouseAd ? AppStrings.appName : 'Comercio local'),
         subtitle: banner.isHouseAd ? AppStrings.appName : null,
         badgeLabel: banner.isHouseAd
             ? AppStrings.houseAdBadge

@@ -563,8 +563,9 @@ class AppStrings {
   static const String coreUpdateButton = 'Actualizar en Google Play';
   static const String coreAccountBlockedTitle = 'Tu cuenta está suspendida';
   static const String coreAccountBlockedBody =
-      'El acceso a Karrito se encuentra suspendido para esta cuenta. Si creés que es un error, escribinos desde Soporte.';
-  static const String coreRetryButton = 'Volver a comprobar';
+      'El acceso a Karrito se encuentra suspendido para esta cuenta. Podés cerrar sesión o escribirnos desde Soporte si creés que es un error.';
+  static const String coreRetryButton = 'Reintentar';
+  static const String coreSignOutButton = 'Cerrar sesión';
   static const String adUpsellTitle = '¿Querés comprar sin anuncios?';
   static const String adUpsellSubtitle =
       'Pasate a Karrito Básico o Pro desde \$ 2 USD/mes.';

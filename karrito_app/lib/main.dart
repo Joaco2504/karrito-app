@@ -12,6 +12,7 @@ import 'core/errors/karrito_error_catalog.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
 import 'data/services/ads_cascade_service.dart';
+import 'data/services/core_lifecycle_service.dart';
 import 'data/services/sync_service.dart';
 import 'providers/core_providers.dart';
 import 'providers/shopping_providers.dart';
@@ -246,6 +247,15 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
       }
     } catch (e) {
       debugPrint('Karrito silent auth bootstrap skipped: $e');
+    }
+
+    if (!mounted) return;
+    if (currentUserId != null && currentUserId.isNotEmpty) {
+      unawaited(
+        ref
+            .read(pushNotificationServiceProvider)
+            .syncDeviceTokenForActiveSession(currentUserId),
+      );
     }
 
     if (!mounted) return;
@@ -619,6 +629,18 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
               onRetry: () => ref
                   .read(shoppingControllerProvider.notifier)
                   .recordCoreActivityIfNeeded(force: true),
+              onSignOut: () async {
+                await ref
+                    .read(shoppingControllerProvider.notifier)
+                    .signOutToGuest();
+                if (!mounted) return;
+                ref
+                    .read(coreAppGateProvider.notifier)
+                    .update(const CoreAppGateState.allowed());
+                await ref
+                    .read(shoppingControllerProvider.notifier)
+                    .recordCoreActivityIfNeeded(force: true);
+              },
             )
           : (prefs == null
                 ? const _StartupPlaceholder()

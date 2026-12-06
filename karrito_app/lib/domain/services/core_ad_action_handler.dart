@@ -48,10 +48,14 @@ class CoreAdActionHandler {
     if (value.isEmpty) return null;
 
     if (type == typeWhatsApp) {
-      if (value.toLowerCase().startsWith('https://')) {
+      final lower = value.toLowerCase();
+      if (lower.startsWith('https://')) {
         return SafeUrlValidator.parseSafeAdUri(value);
       }
-      if (value.toLowerCase().startsWith('whatsapp://')) {
+      if (lower.startsWith('wa.me/') || lower.startsWith('api.whatsapp.com/')) {
+        return SafeUrlValidator.parseSafeAdUri('https://$value');
+      }
+      if (lower.startsWith('whatsapp://')) {
         if (RegExp(r'[\u0000-\u001F\u007F\s]').hasMatch(value)) {
           return null;
         }
@@ -142,7 +146,23 @@ class CoreAdActionHandler {
 
     if (type == typeDeepLink) {
       final target = resolveDeepLink(actionValue);
-      if (target == null || !context.mounted) return false;
+      if (target == null) {
+        final fallbackUri = SafeUrlValidator.parseSafeAdUri(actionValue);
+        if (fallbackUri == null) return false;
+        try {
+          if (urlLauncherOverride != null) {
+            return await urlLauncherOverride(fallbackUri);
+          }
+          return await launchUrl(
+            fallbackUri,
+            mode: LaunchMode.externalApplication,
+          );
+        } catch (e) {
+          debugPrint('Karrito could not open core deep_link fallback: $e');
+          return false;
+        }
+      }
+      if (!context.mounted) return false;
       switch (target) {
         case CoreDeepLinkTarget.plans:
           await PlansScreen.open(context);

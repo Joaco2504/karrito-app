@@ -13,6 +13,7 @@ import '../data/services/ads_cascade_service.dart';
 import '../data/services/ai_classifier_service.dart';
 import '../data/services/auth_service.dart';
 import '../data/services/core_lifecycle_service.dart';
+import '../data/services/core_platform_service.dart';
 import '../data/services/media_capture_service.dart';
 import '../data/services/push_notification_service.dart';
 import '../data/services/sound_service.dart';
@@ -91,10 +92,15 @@ final soundFeedbackServiceProvider = Provider<SoundFeedbackService>((ref) {
   return service;
 });
 
+final corePlatformServiceProvider = Provider<CorePlatformService>((ref) {
+  return SupabaseCorePlatformService(ref.watch(supabaseClientProvider));
+});
+
 final adsCascadeServiceProvider = Provider<AdsCascadeService>((ref) {
   final service = SupabaseAdsCascadeService(
     db: ref.watch(appDatabaseProvider),
     client: ref.watch(supabaseClientProvider),
+    corePlatform: ref.watch(corePlatformServiceProvider),
   );
   ref.onDispose(service.dispose);
   return service;
@@ -104,6 +110,7 @@ final coreLifecycleServiceProvider = Provider<CoreLifecycleService>((ref) {
   return SupabaseCoreLifecycleService(
     db: ref.watch(appDatabaseProvider),
     client: ref.watch(supabaseClientProvider),
+    corePlatform: ref.watch(corePlatformServiceProvider),
   );
 });
 
@@ -122,6 +129,7 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((
 ) {
   final service = FirebasePushNotificationService(
     ref.watch(supabaseClientProvider),
+    corePlatform: ref.watch(corePlatformServiceProvider),
   );
   ref.onDispose(service.dispose);
   return service;

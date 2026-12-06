@@ -16,12 +16,14 @@ class CoreGateScreen extends StatefulWidget {
   const CoreGateScreen({
     required this.gateState,
     required this.onRetry,
+    this.onSignOut,
     this.onOpenStoreOverride,
     super.key,
   });
 
   final CoreAppGateState gateState;
   final Future<void> Function() onRetry;
+  final Future<void> Function()? onSignOut;
   final Future<void> Function(Uri storeUri)? onOpenStoreOverride;
 
   @override
@@ -30,15 +32,31 @@ class CoreGateScreen extends StatefulWidget {
 
 class _CoreGateScreenState extends State<CoreGateScreen> {
   bool _retrying = false;
+  bool _signingOut = false;
+
+  bool get _isBusy => _retrying || _signingOut;
 
   Future<void> _handleRetry() async {
-    if (_retrying) return;
+    if (_isBusy) return;
     setState(() => _retrying = true);
     try {
       await widget.onRetry();
     } finally {
       if (mounted) {
         setState(() => _retrying = false);
+      }
+    }
+  }
+
+  Future<void> _handleSignOut() async {
+    final callback = widget.onSignOut;
+    if (callback == null || _isBusy) return;
+    setState(() => _signingOut = true);
+    try {
+      await callback();
+    } finally {
+      if (mounted) {
+        setState(() => _signingOut = false);
       }
     }
   }
@@ -184,12 +202,12 @@ class _CoreGateScreenState extends State<CoreGateScreen> {
                           ),
                           const SizedBox(height: 24),
                           KarritoBounceButton(
-                            enabled: !_retrying,
+                            enabled: !_isBusy,
                             child: FilledButton(
                               key: const ValueKey<String>(
                                 'core_gate_primary_button',
                               ),
-                              onPressed: _retrying ? null : primaryAction,
+                              onPressed: _isBusy ? null : primaryAction,
                               style: FilledButton.styleFrom(
                                 backgroundColor:
                                     widget.gateState.reason ==
@@ -215,13 +233,37 @@ class _CoreGateScreenState extends State<CoreGateScreen> {
                                   : Text(primaryLabel),
                             ),
                           ),
+                          if (widget.gateState.reason ==
+                                  CoreGateReason.accountBlocked &&
+                              widget.onSignOut != null) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>(
+                                'core_gate_sign_out_button',
+                              ),
+                              onPressed: _isBusy ? null : _handleSignOut,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(46),
+                              ),
+                              icon: _signingOut
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.logout_rounded, size: 18),
+                              label: const Text(AppStrings.coreSignOutButton),
+                            ),
+                          ],
                           if (showSecondaryRetry) ...[
                             const SizedBox(height: 10),
                             OutlinedButton(
                               key: const ValueKey<String>(
                                 'core_gate_retry_button',
                               ),
-                              onPressed: _retrying ? null : _handleRetry,
+                              onPressed: _isBusy ? null : _handleRetry,
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size.fromHeight(46),
                               ),

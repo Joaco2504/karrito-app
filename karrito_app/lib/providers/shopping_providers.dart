@@ -656,6 +656,11 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         unawaited(
           ref.read(subscriptionServiceProvider).identifyUser(outcome.userId),
         );
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .syncDeviceTokenForActiveSession(outcome.userId),
+        );
 
         final currentPrefs = ref.read(preferencesProvider).value;
         final hasGooglePhoto =
@@ -738,6 +743,13 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     if (state.isLinkingGoogle) return;
     state = state.copyWith(isLinkingGoogle: true);
     try {
+      // Eliminar únicamente el token FCM de este dispositivo en `core.device_tokens`
+      // antes de cerrar sesión para que la RLS (`auth.uid() = user_id`) lo autorice.
+      final previousUserId = ref.read(authServiceProvider).currentUserId;
+      await ref
+          .read(pushNotificationServiceProvider)
+          .unregisterCurrentDeviceToken(previousUserId);
+
       await ref.read(authServiceProvider).signOutToGuest();
       ref.read(accountStatusProvider.notifier).refresh();
 
@@ -1374,6 +1386,10 @@ class ShoppingController extends Notifier<ShoppingUiState> {
 
     state = state.copyWith(isDeletingAccount: true);
     try {
+      final previousUserId = ref.read(authServiceProvider).currentUserId;
+      await ref
+          .read(pushNotificationServiceProvider)
+          .unregisterCurrentDeviceToken(previousUserId);
       await ref.read(authServiceProvider).deleteAccountPermanently();
       final freshListId = await _repo.wipeAllLocalDataForAccountDeletion();
       ref.read(activeListIdProvider.notifier).select(freshListId);

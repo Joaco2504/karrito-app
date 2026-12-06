@@ -12,6 +12,7 @@ import '../../domain/services/core_ad_action_handler.dart';
 import '../../domain/services/core_locality_helper.dart';
 import '../../domain/services/safe_url_validator.dart';
 import '../local/app_database.dart';
+import 'core_platform_service.dart';
 import 'subscription_service.dart';
 
 /// Placements oficiales del RPC `core.get_active_banner`.
@@ -78,9 +79,12 @@ class AdsCascadeSelector {
     }
 
     for (final banner in coreBanners) {
+      final hasVisualContent =
+          banner.title.trim().isNotEmpty ||
+          (banner.imageUrl?.trim().isNotEmpty ?? false);
       if (banner.placement == placement &&
           banner.campaignId.trim().isNotEmpty &&
-          banner.title.trim().isNotEmpty) {
+          hasVisualContent) {
         return AdCascadeDecision.coreBanner(banner);
       }
     }
@@ -211,16 +215,19 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
   SupabaseAdsCascadeService({
     required this.db,
     required this.client,
+    CorePlatformService? corePlatform,
     @visibleForTesting this.getActiveBannerRpc,
     @visibleForTesting this.trackAdEventRpc,
     @visibleForTesting this.imagePrefetcher,
     @visibleForTesting DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _corePlatform = corePlatform ?? SupabaseCorePlatformService(client),
+       _clock = clock ?? DateTime.now;
 
   static const Duration _rpcTimeout = Duration(seconds: 6);
 
   final AppDatabase db;
   final SupabaseClient? client;
+  final CorePlatformService _corePlatform;
 
   @visibleForTesting
   final CoreBannerRpcInvoker? getActiveBannerRpc;
@@ -256,14 +263,16 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
     }
     if (row == null) return null;
 
-    final campaignId = row['campaign_id']?.toString().trim() ?? '';
+    final campaignId =
+        (row['campaign_id'] ?? row['id'])?.toString().trim() ?? '';
     final title = row['title']?.toString().trim() ?? '';
-    if (campaignId.isEmpty || title.isEmpty) return null;
-
     final rawImageUrl = row['image_url']?.toString().trim();
     final safeImageUrl = SafeUrlValidator.isSafeHttpsImageUrl(rawImageUrl)
         ? rawImageUrl
         : null;
+    if (campaignId.isEmpty || (title.isEmpty && safeImageUrl == null)) {
+      return null;
+    }
 
     final actionType = CoreAdActionHandler.normalizeActionType(
       row['action_type']?.toString(),
@@ -307,24 +316,29 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
 
   Future<void> _refreshPlacement({
     required String placement,
+    required String? rawLocality,
     required String? localitySlug,
   }) async {
-    final activeClient = client;
-    if (getActiveBannerRpc == null && activeClient == null) return;
-
     try {
-      final params = <String, dynamic>{
-        'p_app_id': SupabaseConfig.coreAppId,
-        'p_locality_id': localitySlug,
-        'p_placement': placement,
-      };
-      final dynamic raw =
-          await (getActiveBannerRpc != null
-                  ? getActiveBannerRpc!(params)
-                  : activeClient!
-                        .schema(SupabaseConfig.coreSchema)
-                        .rpc<dynamic>('get_active_banner', params: params))
-              .timeout(_rpcTimeout);
+      dynamic raw;
+      if (getActiveBannerRpc != null) {
+        final params = <String, dynamic>{
+          'p_app_id': SupabaseConfig.coreAppId,
+          'p_locality_id': localitySlug,
+          'p_placement': placement,
+        };
+        raw = await getActiveBannerRpc!(params).timeout(_rpcTimeout);
+      } else {
+        final result = await _corePlatform.getActiveBanner(
+          rawLocality: rawLocality,
+          placement: placement,
+        );
+        if (!result.succeeded) {
+          // Corte de red, sin sesión o timeout: conservar caché offline.
+          return;
+        }
+        raw = result.rawResponse;
+      }
 
       final parsed = parseCoreBannerResponse(
         rawResponse: raw,
@@ -378,10 +392,12 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
     await Future.wait<void>(<Future<void>>[
       _refreshPlacement(
         placement: CoreAdPlacement.homeBanner,
+        rawLocality: userCity,
         localitySlug: localitySlug,
       ),
       _refreshPlacement(
         placement: CoreAdPlacement.interstitial,
+        rawLocality: userCity,
         localitySlug: localitySlug,
       ),
     ]);
@@ -392,29 +408,26 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
     required String eventType,
   }) async {
     final trimmedId = campaignId.trim();
-    if (trimmedId.isEmpty) return;
+    if (trimmedId.isEmpty || !CoreAdEventType.isValid(eventType)) return;
 
-    final activeClient = client;
-    if (trackAdEventRpc == null && activeClient == null) return;
-
-    final params = <String, dynamic>{
-      'p_campaign_id': trimmedId,
-      'p_app_id': SupabaseConfig.coreAppId,
-      'p_event_type': eventType,
-    };
-
-    try {
-      if (trackAdEventRpc != null) {
+    if (trackAdEventRpc != null) {
+      final params = <String, dynamic>{
+        'p_campaign_id': trimmedId,
+        'p_app_id': SupabaseConfig.coreAppId,
+        'p_event_type': eventType,
+      };
+      try {
         await trackAdEventRpc!(params).timeout(_rpcTimeout);
-      } else {
-        await activeClient!
-            .schema(SupabaseConfig.coreSchema)
-            .rpc<dynamic>('track_ad_event', params: params)
-            .timeout(_rpcTimeout);
+      } catch (e) {
+        debugPrint('Karrito core.track_ad_event($eventType) skipped: $e');
       }
-    } catch (e) {
-      debugPrint('Karrito core.track_ad_event($eventType) skipped: $e');
+      return;
     }
+
+    await _corePlatform.trackAdEvent(
+      campaignId: trimmedId,
+      eventType: eventType,
+    );
   }
 
   @override
@@ -428,12 +441,18 @@ class SupabaseAdsCascadeService implements AdsCascadeService {
     if (!_trackedImpressionKeys.add(dedupKey)) {
       return;
     }
-    await _sendTrackAdEvent(campaignId: trimmedId, eventType: 'impression');
+    await _sendTrackAdEvent(
+      campaignId: trimmedId,
+      eventType: CoreAdEventType.impression,
+    );
   }
 
   @override
   Future<void> recordClick(String campaignId) async {
-    await _sendTrackAdEvent(campaignId: campaignId, eventType: 'click');
+    await _sendTrackAdEvent(
+      campaignId: campaignId,
+      eventType: CoreAdEventType.click,
+    );
   }
 
   @override

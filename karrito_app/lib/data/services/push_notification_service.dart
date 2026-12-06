@@ -8,12 +8,24 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../../core/config/supabase_config.dart';
 import '../../core/constants/app_strings.dart';
+import 'core_platform_service.dart';
 
 abstract interface class PushNotificationService {
   Future<void> initializeSafely();
+
+  /// Registra o actualiza el token FCM actual del dispositivo en
+  /// `core.device_tokens` (y mantiene compatibilidad con `karrito.users_profile`)
+  /// para la sesión activa sin forzar un diálogo de permisos del sistema.
+  Future<String?> syncDeviceTokenForActiveSession(String? userId);
+
+  /// Solicita permiso de notificaciones del sistema y registra el token FCM.
   Future<String?> requestPermissionAndRegisterToken(String? userId);
+
+  /// Al cerrar sesión explícitamente, elimina únicamente el token actual de
+  /// este dispositivo en `core.device_tokens` para `app_id = 'karrito'`.
+  Future<void> unregisterCurrentDeviceToken(String? userId);
+
   Future<bool> requestLocalNotificationPermission();
   Future<void> schedulePendingItemsReminder({
     required int pendingCount,
@@ -30,8 +42,14 @@ abstract interface class PushNotificationService {
 class FirebasePushNotificationService implements PushNotificationService {
   FirebasePushNotificationService(
     this._client, {
+    CorePlatformService? corePlatform,
     FlutterLocalNotificationsPlugin? localNotifications,
-  }) : _localNotifications =
+    @visibleForTesting this.fcmTokenFetcher,
+    @visibleForTesting this.tokenRefreshStream,
+    @visibleForTesting this.platformOverride,
+    @visibleForTesting this.legacyProfileTokenSaver,
+  }) : _corePlatform = corePlatform ?? SupabaseCorePlatformService(_client),
+       _localNotifications =
            localNotifications ?? FlutterLocalNotificationsPlugin();
 
   static const int pendingReminderNotificationId = 5301;
@@ -41,11 +59,27 @@ class FirebasePushNotificationService implements PushNotificationService {
       'Avisos cuando te quedan productos pendientes sin tachar en tu lista.';
 
   final SupabaseClient? _client;
+  final CorePlatformService _corePlatform;
   final FlutterLocalNotificationsPlugin _localNotifications;
+
+  @visibleForTesting
+  final Future<String?> Function()? fcmTokenFetcher;
+
+  @visibleForTesting
+  final Stream<String>? tokenRefreshStream;
+
+  @visibleForTesting
+  final String? platformOverride;
+
+  @visibleForTesting
+  final Future<void> Function(String userId, String token)?
+  legacyProfileTokenSaver;
+
   bool _firebaseReady = false;
   bool _localNotificationsReady = false;
   bool _timezonesInitialized = false;
   String? _lastRegisteredToken;
+  String? _activeUserId;
   StreamSubscription<String>? _tokenRefreshSub;
 
   @override
@@ -167,56 +201,170 @@ class FirebasePushNotificationService implements PushNotificationService {
     }
   }
 
+  String get _currentPlatform =>
+      platformOverride ??
+      (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+
+  void _attachTokenRefreshListener() {
+    if (_tokenRefreshSub != null) return;
+    final Stream<String> stream;
+    if (tokenRefreshStream != null) {
+      stream = tokenRefreshStream!;
+    } else {
+      // ignore: deprecated_member_use
+      stream = FirebaseMessaging.instance.onTokenRefresh;
+    }
+
+    _tokenRefreshSub = stream.listen((refreshedToken) {
+      final trimmed = refreshedToken.trim();
+      if (trimmed.isEmpty) return;
+      _lastRegisteredToken = trimmed;
+      final activeUid =
+          _corePlatform.currentUserId ??
+          _client?.auth.currentUser?.id ??
+          _activeUserId;
+      if (activeUid == null || activeUid.trim().isEmpty) return;
+      unawaited(_saveToken(activeUid.trim(), trimmed));
+    });
+  }
+
+  Future<String?> _obtainCurrentFcmToken({
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    if (fcmTokenFetcher != null) {
+      final fetched = (await fcmTokenFetcher!()).toString().trim();
+      return (fetched.isEmpty || fetched == 'null') ? null : fetched;
+    }
+
+    final messaging = FirebaseMessaging.instance;
+    try {
+      // `getToken()` devuelve el token FCM estándar compatible con HTTP v1 y
+      // `core.device_tokens.fcm_token` (`register()` devuelve FID).
+      // ignore: deprecated_member_use
+      final fcmToken = (await messaging.getToken().timeout(timeout))?.trim();
+      if (fcmToken != null && fcmToken.isNotEmpty) {
+        return fcmToken;
+      }
+    } catch (e) {
+      debugPrint('Karrito FCM getToken skipped: $e');
+    }
+
+    return _lastRegisteredToken;
+  }
+
   @override
-  Future<String?> requestPermissionAndRegisterToken(String? userId) async {
-    if (userId == null || userId.trim().isEmpty) return null;
-    await _initializeFirebaseSafely();
-    if (!_firebaseReady) return null;
+  Future<String?> syncDeviceTokenForActiveSession(String? userId) async {
+    final trimmedUid = userId?.trim() ?? '';
+    if (trimmedUid.isEmpty) return null;
+    _activeUserId = trimmedUid;
+
+    if (fcmTokenFetcher == null) {
+      await _initializeFirebaseSafely();
+      if (!_firebaseReady) return null;
+    }
 
     try {
-      final messaging = FirebaseMessaging.instance;
-      final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-
-      final authorized =
-          settings.authorizationStatus == AuthorizationStatus.authorized ||
-          settings.authorizationStatus == AuthorizationStatus.provisional;
-      if (!authorized) {
-        return null;
-      }
-
-      _tokenRefreshSub ??= messaging.onRegistered.listen((registeredToken) {
-        final trimmed = registeredToken.trim();
-        if (trimmed.isEmpty) return;
-        _lastRegisteredToken = trimmed;
-        final activeUid = _client?.auth.currentUser?.id ?? userId.trim();
-        unawaited(_saveToken(activeUid, trimmed));
-      });
-
-      final firstTokenFuture = _lastRegisteredToken != null
-          ? Future<String?>.value(_lastRegisteredToken)
-          : messaging.onRegistered.first.timeout(
-              const Duration(seconds: 4),
-              onTimeout: () => '',
-            );
-      await messaging.register();
-      final token = (await firstTokenFuture)?.trim();
+      _attachTokenRefreshListener();
+      final token = (await _obtainCurrentFcmToken())?.trim();
       if (token != null && token.isNotEmpty) {
         _lastRegisteredToken = token;
-        await _saveToken(userId.trim(), token);
+        await _saveToken(trimmedUid, token);
         return token;
       }
       return _lastRegisteredToken;
     } catch (e) {
-      debugPrint('Karrito FCM token registration skipped: $e');
+      debugPrint('Karrito FCM token sync skipped: $e');
       return null;
     }
   }
 
+  @override
+  Future<String?> requestPermissionAndRegisterToken(String? userId) async {
+    final trimmedUid = userId?.trim() ?? '';
+    if (trimmedUid.isEmpty) return null;
+
+    if (fcmTokenFetcher == null) {
+      await _initializeFirebaseSafely();
+      if (!_firebaseReady) return null;
+
+      try {
+        final settings = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        final authorized =
+            settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+        if (!authorized) {
+          return null;
+        }
+      } catch (e) {
+        debugPrint('Karrito FCM permission request skipped: $e');
+        return null;
+      }
+    }
+
+    return syncDeviceTokenForActiveSession(trimmedUid);
+  }
+
+  @override
+  Future<void> unregisterCurrentDeviceToken(String? userId) async {
+    final targetUserId = (userId?.trim().isNotEmpty == true)
+        ? userId!.trim()
+        : (_corePlatform.currentUserId ?? _activeUserId ?? '').trim();
+    _activeUserId = null;
+    if (targetUserId.isEmpty) return;
+
+    var tokenToRemove = _lastRegisteredToken?.trim();
+    if (tokenToRemove == null || tokenToRemove.isEmpty) {
+      if (fcmTokenFetcher != null) {
+        try {
+          tokenToRemove = (await _obtainCurrentFcmToken(
+            timeout: const Duration(seconds: 2),
+          ))?.trim();
+        } catch (_) {
+          tokenToRemove = null;
+        }
+      } else {
+        await _initializeFirebaseSafely();
+        if (_firebaseReady) {
+          try {
+            tokenToRemove = (await _obtainCurrentFcmToken(
+              timeout: const Duration(seconds: 2),
+            ))?.trim();
+          } catch (_) {
+            tokenToRemove = null;
+          }
+        }
+      }
+    }
+
+    if (tokenToRemove == null || tokenToRemove.isEmpty) return;
+    await _corePlatform.deleteDeviceToken(
+      userId: targetUserId,
+      fcmToken: tokenToRemove,
+    );
+  }
+
   Future<void> _saveToken(String userId, String token) async {
+    // 1. Destino principal: `core.device_tokens` (`user_id,app_id,fcm_token`).
+    await _corePlatform.upsertDeviceToken(
+      userId: userId,
+      fcmToken: token,
+      platform: _currentPlatform,
+    );
+
+    // 2. Compatibilidad temporal: mantener `karrito.users_profile.fcm_token`.
+    if (legacyProfileTokenSaver != null) {
+      try {
+        await legacyProfileTokenSaver!(userId, token);
+      } catch (e) {
+        debugPrint('Karrito legacy FCM token save skipped: $e');
+      }
+      return;
+    }
+
     final client = _client;
     if (client == null) return;
     try {
@@ -225,25 +373,7 @@ class FirebasePushNotificationService implements PushNotificationService {
           .update(<String, dynamic>{'fcm_token': token})
           .eq('id', userId);
     } catch (e) {
-      debugPrint('Karrito FCM token save skipped: $e');
-    }
-
-    // Respaldo silencioso en `core.device_tokens` sin afectar `karrito.users_profile`.
-    try {
-      await client
-          .schema(SupabaseConfig.coreSchema)
-          .from('device_tokens')
-          .upsert(<String, dynamic>{
-            'user_id': userId,
-            'app_id': SupabaseConfig.coreAppId,
-            'token': token,
-            'platform': defaultTargetPlatform == TargetPlatform.iOS
-                ? 'ios'
-                : 'android',
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          }, onConflict: 'user_id,app_id,token');
-    } catch (e) {
-      debugPrint('Karrito core.device_tokens backup upsert skipped: $e');
+      debugPrint('Karrito legacy users_profile FCM token save skipped: $e');
     }
   }
 

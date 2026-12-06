@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/supabase_config.dart';
 import '../../domain/services/core_locality_helper.dart';
 import '../local/app_database.dart';
+import 'core_platform_service.dart';
 import 'subscription_service.dart';
 
 /// Razón de bloqueo o acceso normal resuelta a partir de `core.record_activity`.
@@ -161,10 +162,12 @@ class SupabaseCoreLifecycleService implements CoreLifecycleService {
   SupabaseCoreLifecycleService({
     required this.db,
     required this.client,
+    CorePlatformService? corePlatform,
     @visibleForTesting this.rpcInvoker,
     @visibleForTesting this.appVersionLoader,
     @visibleForTesting DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _corePlatform = corePlatform ?? SupabaseCorePlatformService(client),
+       _clock = clock ?? DateTime.now;
 
   static const Duration throttleDuration = Duration(minutes: 15);
   static const Duration rpcTimeout = Duration(seconds: 4);
@@ -175,6 +178,7 @@ class SupabaseCoreLifecycleService implements CoreLifecycleService {
 
   final AppDatabase db;
   final SupabaseClient? client;
+  final CorePlatformService _corePlatform;
 
   @visibleForTesting
   final CoreActivityRpcInvoker? rpcInvoker;
@@ -185,6 +189,7 @@ class SupabaseCoreLifecycleService implements CoreLifecycleService {
   final DateTime Function() _clock;
 
   String? _cachedVersionName;
+  DateTime? _lastRecordedAtMemoryUtc;
   bool _inFlight = false;
 
   Future<String> _resolveAppVersion() async {
@@ -254,16 +259,20 @@ class SupabaseCoreLifecycleService implements CoreLifecycleService {
     bool force = false,
   }) async {
     if (_inFlight && !force) return null;
-    final activeClient = client;
-    if (rpcInvoker == null && activeClient == null) {
+    if (rpcInvoker == null && !_corePlatform.hasActiveSession) {
       return null;
     }
 
     final nowUtc = _clock().toUtc();
     if (!force) {
+      if (_lastRecordedAtMemoryUtc != null &&
+          nowUtc.difference(_lastRecordedAtMemoryUtc!) < throttleDuration) {
+        return const CoreActivityCheckOutcome.throttled();
+      }
       final lastAt = await _readLastActivityAt();
       if (lastAt != null &&
           nowUtc.difference(lastAt.toUtc()) < throttleDuration) {
+        _lastRecordedAtMemoryUtc = lastAt.toUtc();
         return const CoreActivityCheckOutcome.throttled();
       }
     }
@@ -278,19 +287,19 @@ class SupabaseCoreLifecycleService implements CoreLifecycleService {
         'p_app_version': appVersion,
       };
 
-      final dynamic rawResponse =
-          await (rpcInvoker != null
-                  ? rpcInvoker!(params)
-                  : activeClient!
-                        .schema(SupabaseConfig.coreSchema)
-                        .rpc<dynamic>('record_activity', params: params))
-              .timeout(rpcTimeout);
+      final dynamic rawResponse = rpcInvoker != null
+          ? await rpcInvoker!(params).timeout(rpcTimeout)
+          : await _corePlatform.recordActivityRaw(
+              rawLocality: rawLocality,
+              appVersion: appVersion,
+            );
 
       final snapshot = CoreActivitySnapshot.tryParse(rawResponse);
       if (snapshot == null) {
         return null;
       }
 
+      _lastRecordedAtMemoryUtc = nowUtc;
       await _persistActivityResult(
         recordedAtUtc: nowUtc,
         mappedPlanTier: snapshot.mappedKarritoPlanTier,

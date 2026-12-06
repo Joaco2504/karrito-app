@@ -201,13 +201,30 @@ class _TestPushNotificationService implements PushNotificationService {
   bool grantLocalPermission = true;
   int scheduledCount = 0;
   int cancelledCount = 0;
+  final List<String> syncedTokenUserIds = <String>[];
+  final List<String> unregisteredTokenUserIds = <String>[];
 
   @override
   Future<void> initializeSafely() async {}
 
   @override
+  Future<String?> syncDeviceTokenForActiveSession(String? userId) async {
+    if (userId != null && userId.isNotEmpty) {
+      syncedTokenUserIds.add(userId);
+    }
+    return null;
+  }
+
+  @override
   Future<String?> requestPermissionAndRegisterToken(String? userId) async =>
       null;
+
+  @override
+  Future<void> unregisterCurrentDeviceToken(String? userId) async {
+    if (userId != null && userId.isNotEmpty) {
+      unregisteredTokenUserIds.add(userId);
+    }
+  }
 
   @override
   Future<bool> requestLocalNotificationPermission() async =>

@@ -69,8 +69,14 @@ class _NoopPush implements PushNotificationService {
   Future<bool> requestLocalNotificationPermission() async => false;
 
   @override
+  Future<String?> syncDeviceTokenForActiveSession(String? userId) async => null;
+
+  @override
   Future<String?> requestPermissionAndRegisterToken(String? userId) async =>
       null;
+
+  @override
+  Future<void> unregisterCurrentDeviceToken(String? userId) async {}
 
   @override
   Future<void> schedulePendingItemsReminder({

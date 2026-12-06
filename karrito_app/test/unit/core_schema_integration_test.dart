@@ -12,6 +12,8 @@ import 'package:karrito_app/core/theme/app_theme.dart';
 import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/services/ads_cascade_service.dart';
 import 'package:karrito_app/data/services/core_lifecycle_service.dart';
+import 'package:karrito_app/data/services/core_platform_service.dart';
+import 'package:karrito_app/data/services/push_notification_service.dart';
 import 'package:karrito_app/data/services/subscription_service.dart';
 import 'package:karrito_app/domain/services/core_ad_action_handler.dart';
 import 'package:karrito_app/domain/services/core_locality_helper.dart';
@@ -356,7 +358,8 @@ void main() {
             'https://play.google.com/store/apps/details?id=com.karrito.app',
           );
 
-          // 3. Banned / suspended gate -> opens SupportScreen
+          // 3. Banned / suspended gate -> offers Sign Out and SupportScreen
+          var signOutCalls = 0;
           await tester.pumpWidget(
             ProviderScope(
               child: MaterialApp(
@@ -366,12 +369,24 @@ void main() {
                     reason: CoreGateReason.accountBlocked,
                   ),
                   onRetry: () async {},
+                  onSignOut: () async {
+                    signOutCalls++;
+                  },
                 ),
               ),
             ),
           );
           expect(find.text(AppStrings.coreAccountBlockedTitle), findsOneWidget);
           expect(find.text(AppStrings.contactSupportButton), findsOneWidget);
+          expect(find.text(AppStrings.coreSignOutButton), findsOneWidget);
+          expect(find.text('Reintentar'), findsOneWidget);
+
+          await tester.tap(
+            find.byKey(const ValueKey<String>('core_gate_sign_out_button')),
+          );
+          await tester.pumpAndSettle();
+          expect(signOutCalls, 1);
+
           await tester.tap(
             find.byKey(const ValueKey<String>('core_gate_primary_button')),
           );
@@ -707,6 +722,200 @@ void main() {
           await tester.pumpAndSettle();
           dbClosed = true;
           await db.close();
+        },
+      );
+    },
+  );
+
+  group(
+    '5. CorePlatformService & FCM core.device_tokens (upsert, onTokenRefresh, sign-out delete)',
+    () {
+      test(
+        'CorePlatformService requires active session for record_activity, validates track_ad_event literals, and swallows offline errors',
+        () async {
+          final rpcCalls = <(String, Map<String, dynamic>)>[];
+          var hasSession = false;
+          var failNetwork = false;
+
+          CorePlatformService buildService() => SupabaseCorePlatformService(
+            null,
+            hasActiveSessionOverride: hasSession,
+            currentUserIdOverride: hasSession ? 'user-123' : null,
+            rpcExecutor: (fnName, params) async {
+              if (failNetwork) {
+                throw const SocketException('Offline');
+              }
+              rpcCalls.add((fnName, params));
+              return <String, dynamic>{'app_status': 'active'};
+            },
+          );
+
+          // No active session -> recordActivityRaw skips cleanly.
+          expect(
+            await buildService().recordActivityRaw(
+              rawLocality: 'Andalgalá',
+              appVersion: '1.0.0',
+            ),
+            isNull,
+          );
+          expect(rpcCalls, isEmpty);
+
+          // Active session -> invokes record_activity with normalized locality.
+          hasSession = true;
+          final service = buildService();
+          final res = await service.recordActivityRaw(
+            rawLocality: 'Andalgalá',
+            appVersion: '1.0.0',
+          );
+          expect(res, isNotNull);
+          expect(rpcCalls.single.$1, 'record_activity');
+          expect(rpcCalls.single.$2, <String, dynamic>{
+            'p_app_id': 'karrito',
+            'p_locality_id': 'andalgala',
+            'p_app_version': '1.0.0',
+          });
+
+          // trackAdEvent accepts ONLY 'impression' and 'click'.
+          expect(
+            await service.trackAdEvent(
+              campaignId: 'camp-1',
+              eventType: 'invalid_event',
+            ),
+            isFalse,
+          );
+          expect(
+            await service.trackAdEvent(
+              campaignId: 'camp-1',
+              eventType: CoreAdEventType.impression,
+            ),
+            isTrue,
+          );
+          expect(
+            await service.trackAdEvent(
+              campaignId: 'camp-1',
+              eventType: CoreAdEventType.click,
+            ),
+            isTrue,
+          );
+          expect(rpcCalls, hasLength(3));
+
+          // Network failure returns null / false silently without throwing.
+          failNetwork = true;
+          final offlineService = buildService();
+          expect(
+            await offlineService.recordActivityRaw(
+              rawLocality: 'Belén',
+              appVersion: '1.0.0',
+            ),
+            isNull,
+          );
+          expect(
+            await offlineService.trackAdEvent(
+              campaignId: 'camp-1',
+              eventType: CoreAdEventType.click,
+            ),
+            isFalse,
+          );
+          expect(
+            (await offlineService.getActiveBanner(
+              rawLocality: 'Belén',
+              placement: CoreAdPlacement.homeBanner,
+            )).succeeded,
+            isFalse,
+          );
+        },
+      );
+
+      test(
+        'FCM sync upserts core.device_tokens (onConflict user_id,app_id,fcm_token), handles onTokenRefresh, keeps legacy profile mirror, and deletes ONLY current device token on sign-out',
+        () async {
+          final upserts = <(Map<String, dynamic>, String)>[];
+          final deletes = <Map<String, String>>[];
+          final legacySaves = <(String, String)>[];
+          final refreshController = StreamController<String>.broadcast();
+          addTearDown(refreshController.close);
+
+          final fixedNow = DateTime.utc(2026, 12, 6, 4, 30);
+          final corePlatform = SupabaseCorePlatformService(
+            null,
+            hasActiveSessionOverride: true,
+            currentUserIdOverride: 'uid-maria',
+            clock: () => fixedNow,
+            deviceTokenUpserter: (payload, onConflict) async {
+              upserts.add((payload, onConflict));
+            },
+            deviceTokenDeleter:
+                ({
+                  required String userId,
+                  required String appId,
+                  required String fcmToken,
+                }) async {
+                  deletes.add(<String, String>{
+                    'user_id': userId,
+                    'app_id': appId,
+                    'fcm_token': fcmToken,
+                  });
+                },
+          );
+
+          final pushService = FirebasePushNotificationService(
+            null,
+            corePlatform: corePlatform,
+            fcmTokenFetcher: () async => 'fcm-token-initial-001',
+            tokenRefreshStream: refreshController.stream,
+            platformOverride: 'android',
+            legacyProfileTokenSaver: (userId, token) async {
+              legacySaves.add((userId, token));
+            },
+          );
+          addTearDown(pushService.dispose);
+
+          // 1. Startup / login sync upserts primary core.device_tokens + legacy mirror.
+          final token = await pushService.syncDeviceTokenForActiveSession(
+            'uid-maria',
+          );
+          expect(token, 'fcm-token-initial-001');
+          expect(upserts, hasLength(1));
+          expect(upserts.first.$2, 'user_id,app_id,fcm_token');
+          expect(upserts.first.$1, <String, dynamic>{
+            'user_id': 'uid-maria',
+            'app_id': 'karrito',
+            'fcm_token': 'fcm-token-initial-001',
+            'platform': 'android',
+            'updated_at': fixedNow.toIso8601String(),
+          });
+          expect(legacySaves, <(String, String)>[
+            ('uid-maria', 'fcm-token-initial-001'),
+          ]);
+
+          // 2. Token rotation via onTokenRefresh upserts the rotated token.
+          refreshController.add('fcm-token-rotated-002');
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          expect(upserts, hasLength(2));
+          expect(upserts.last.$1['fcm_token'], 'fcm-token-rotated-002');
+          expect(upserts.last.$2, 'user_id,app_id,fcm_token');
+
+          // 3. Explicit sign-out removes ONLY the current device token for app_id='karrito'.
+          await pushService.unregisterCurrentDeviceToken('uid-maria');
+          expect(deletes, hasLength(1));
+          expect(deletes.single, <String, String>{
+            'user_id': 'uid-maria',
+            'app_id': 'karrito',
+            'fcm_token': 'fcm-token-rotated-002',
+          });
+        },
+      );
+
+      test(
+        'CoreAdActionHandler normalizes schemeless wa.me links for WhatsApp',
+        () {
+          expect(
+            CoreAdActionHandler.resolveExternalUri(
+              actionType: 'whatsapp',
+              actionValue: 'wa.me/5493835123456?text=Hola',
+            ).toString(),
+            'https://wa.me/5493835123456?text=Hola',
+          );
         },
       );
     },
