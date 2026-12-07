@@ -99,21 +99,29 @@ class AppStrings {
       'Pegamos tu texto desde el portapapeles.';
   static const String frequentButton = 'Frecuentes';
   static const String reorderAislesButton = 'Ordenar pasillos';
+  static const String markAllStoreButton = 'Marcar todo';
+  static const String undoButton = 'Deshacer';
+  static String markAllStoreSuccessNotice(int count, String storeName) =>
+      count == 1
+      ? 'Marcamos 1 producto de $storeName.'
+      : 'Marcamos $count productos de $storeName.';
   static String clearCheckedButton(int count) => 'Limpiar tachados ($count)';
   static const String clearCheckedConfirmTitle = 'Limpiar productos tachados';
-  static String clearCheckedConfirmBody(int count, String? storeName) {
-    final target = storeName == null
-        ? 'esta lista'
-        : '"$storeName" en esta lista';
+  static String clearCheckedConfirmBody(int count, [String? storeName]) {
+    if (storeName != null && storeName.trim().isNotEmpty) {
+      return count == 1
+          ? 'Se va a eliminar 1 producto tachado de "$storeName" en esta lista.'
+          : 'Se van a eliminar $count productos tachados de "$storeName" en esta lista.';
+    }
     return count == 1
-        ? 'Se va a eliminar 1 producto tachado de $target.'
-        : 'Se van a eliminar $count productos tachados de $target.';
+        ? 'Se va a eliminar 1 producto tachado de toda la lista actual.'
+        : 'Se van a eliminar los $count productos tachados de toda la lista actual (todos los rubros).';
   }
 
   static const String clearCheckedConfirmButton = 'Limpiar';
   static String clearCheckedSuccessNotice(int count) => count == 1
-      ? 'Eliminamos 1 producto tachado.'
-      : 'Eliminamos $count productos tachados.';
+      ? 'Eliminamos 1 producto tachado de esta lista.'
+      : 'Eliminamos $count productos tachados de toda la lista.';
   static const String pullToRefreshCompletedNotice =
       'Lista y ofertas locales actualizadas.';
   static const String processingItemsLabel = 'Ordenando tu lista...';

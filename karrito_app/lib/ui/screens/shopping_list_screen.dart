@@ -345,18 +345,13 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     );
   }
 
-  Future<void> _confirmClearChecked({
-    required int checkedCount,
-    required String? storeName,
-  }) async {
+  Future<void> _confirmClearChecked({required int checkedCount}) async {
     if (checkedCount <= 0) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text(AppStrings.clearCheckedConfirmTitle),
-        content: Text(
-          AppStrings.clearCheckedConfirmBody(checkedCount, storeName),
-        ),
+        content: Text(AppStrings.clearCheckedConfirmBody(checkedCount)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -376,7 +371,34 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     if (confirmed != true || !mounted) return;
     await ref
         .read(shoppingControllerProvider.notifier)
-        .clearCheckedItemsForActiveList(storeCategory: storeName);
+        .clearCheckedItemsForActiveList();
+  }
+
+  Future<void> _handleMarkAllInStore(String storeCategory) async {
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    final markedIds = await controller.markAllPendingInStoreForActiveList(
+      storeCategory,
+    );
+    if (markedIds.isEmpty || !mounted) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        key: const ValueKey<String>('mark_all_store_snackbar'),
+        content: Text(
+          AppStrings.markAllStoreSuccessNotice(markedIds.length, storeCategory),
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: AppStrings.undoButton,
+          onPressed: () {
+            unawaited(controller.undoMarkItemsChecked(markedIds));
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _openEditSheet(ShoppingItemEntity item) async {
@@ -602,6 +624,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         ? ref.watch(filteredActiveListItemsProvider)
         : const <ShoppingItemEntity>[];
     final totalPendingCount = items.where((i) => !i.isChecked).length;
+    final totalCheckedCount = items.length - totalPendingCount;
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -653,8 +676,6 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final activeStorePendingCount = activeStoreItems
         .where((i) => !i.isChecked)
         .length;
-    final activeStoreCheckedCount =
-        activeStoreItems.length - activeStorePendingCount;
 
     final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
       1.0,
@@ -1668,40 +1689,84 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       child: wrapMaxWidth(
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 12, 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '$effectiveStore · ${sortedAisles.length} ${sortedAisles.length == 1 ? 'pasillo' : 'pasillos'}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: karritoColors.textSecondary,
-                                    fontWeight: FontWeight.w700,
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
                                   ),
-                                ),
-                              ),
-                              KarritoBounceButton(
-                                child: TextButton.icon(
-                                  onPressed: () => _openAisleReorder(
-                                    effectiveStore,
-                                    itemsByAisle,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.reorder_rounded,
-                                    size: 18,
-                                  ),
-                                  label: const Text(
-                                    AppStrings.reorderAislesButton,
-                                  ),
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
+                                  child: Text(
+                                    '$effectiveStore · ${sortedAisles.length} ${sortedAisles.length == 1 ? 'pasillo' : 'pasillos'}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: karritoColors.textSecondary,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                Wrap(
+                                  spacing: 2,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (activeStorePendingCount > 0)
+                                      KarritoBounceButton(
+                                        child: TextButton.icon(
+                                          key: const ValueKey<String>(
+                                            'mark_all_store_button',
+                                          ),
+                                          onPressed: () =>
+                                              _handleMarkAllInStore(
+                                                effectiveStore,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.done_all_rounded,
+                                            size: 17,
+                                          ),
+                                          label: const Text(
+                                            AppStrings.markAllStoreButton,
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    KarritoBounceButton(
+                                      child: TextButton.icon(
+                                        onPressed: () => _openAisleReorder(
+                                          effectiveStore,
+                                          itemsByAisle,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.reorder_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          AppStrings.reorderAislesButton,
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1920,7 +1985,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                           ),
                         ),
                       ),
-                    if (activeStoreCheckedCount > 0)
+                    if (totalCheckedCount > 0)
                       SliverToBoxAdapter(
                         child: wrapMaxWidth(
                           Padding(
@@ -1929,9 +1994,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                               alignment: Alignment.centerRight,
                               child: KarritoBounceButton(
                                 child: TextButton.icon(
+                                  key: const ValueKey<String>(
+                                    'clear_checked_all_button',
+                                  ),
                                   onPressed: () => _confirmClearChecked(
-                                    checkedCount: activeStoreCheckedCount,
-                                    storeName: effectiveStore,
+                                    checkedCount: totalCheckedCount,
                                   ),
                                   style: TextButton.styleFrom(
                                     backgroundColor: isDark
@@ -1956,7 +2023,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                   ),
                                   label: Text(
                                     AppStrings.clearCheckedButton(
-                                      activeStoreCheckedCount,
+                                      totalCheckedCount,
                                     ),
                                   ),
                                 ),

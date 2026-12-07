@@ -7,17 +7,23 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.RemoteViews
 
 class KarritoQuickAddWidgetProvider : AppWidgetProvider() {
     companion object {
         fun updateAllWidgets(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, KarritoQuickAddWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
-            if (ids == null || ids.isEmpty()) return
-            for (appWidgetId in ids) {
-                updateAppWidget(context, manager, appWidgetId)
+            try {
+                val appContext = context.applicationContext
+                val manager = AppWidgetManager.getInstance(appContext)
+                val component = ComponentName(appContext, KarritoQuickAddWidgetProvider::class.java)
+                val ids = manager.getAppWidgetIds(component)
+                if (ids == null || ids.isEmpty()) return
+                for (appWidgetId in ids) {
+                    updateAppWidget(appContext, manager, appWidgetId)
+                }
+            } catch (_: Throwable) {
+                // Never crash launcher or host process on widget refresh.
             }
         }
 
@@ -35,7 +41,11 @@ class KarritoQuickAddWidgetProvider : AppWidgetProvider() {
                         Intent.FLAG_ACTIVITY_SINGLE_TOP,
                 )
             }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
             return PendingIntent.getActivity(context, requestCode, intent, flags)
         }
 
@@ -44,30 +54,39 @@ class KarritoQuickAddWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
         ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_quick_add)
+            try {
+                val views = RemoteViews(context.packageName, R.layout.widget_quick_add)
 
-            val textPendingIntent = buildModePendingIntent(
-                context = context,
-                mode = "text",
-                requestCode = 4000 + appWidgetId,
-            )
-            val voicePendingIntent = buildModePendingIntent(
-                context = context,
-                mode = "voice",
-                requestCode = 5000 + appWidgetId,
-            )
-            val cameraPendingIntent = buildModePendingIntent(
-                context = context,
-                mode = "camera",
-                requestCode = 6000 + appWidgetId,
-            )
+                val textPendingIntent = buildModePendingIntent(
+                    context = context,
+                    mode = "text",
+                    requestCode = 4000 + appWidgetId,
+                )
+                val voicePendingIntent = buildModePendingIntent(
+                    context = context,
+                    mode = "voice",
+                    requestCode = 5000 + appWidgetId,
+                )
+                val cameraPendingIntent = buildModePendingIntent(
+                    context = context,
+                    mode = "camera",
+                    requestCode = 6000 + appWidgetId,
+                )
 
-            views.setOnClickPendingIntent(R.id.widget_quick_add_logo, textPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_quick_add_text_area, textPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_quick_add_mic, voicePendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_quick_add_camera, cameraPendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_quick_add_logo, textPendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_quick_add_text_area, textPendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_quick_add_mic, voicePendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_quick_add_camera, cameraPendingIntent)
 
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    val fallback = RemoteViews(context.packageName, R.layout.widget_quick_add)
+                    appWidgetManager.updateAppWidget(appWidgetId, fallback)
+                } catch (_: Throwable) {
+                    // Best-effort fallback only.
+                }
+            }
         }
     }
 
@@ -76,8 +95,20 @@ class KarritoQuickAddWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+        try {
+            for (appWidgetId in appWidgetIds) {
+                updateAppWidget(context, appWidgetManager, appWidgetId)
+            }
+        } catch (_: Throwable) {
+            // Keep widget update resilient across all OEM launchers.
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        try {
+            super.onReceive(context, intent)
+        } catch (_: Throwable) {
+            // Never propagate uncaught broadcast exceptions to the launcher.
         }
     }
 }

@@ -66,7 +66,7 @@ void main() {
         );
         expect(
           CoreVersionHelper.isVersionBelowMinimum(
-            currentVersion: '1.0.0+13',
+            currentVersion: '1.0.0+14',
             minVersion: '1.0.1',
           ),
           isTrue,
@@ -129,7 +129,7 @@ void main() {
           db: db,
           client: null,
           clock: () => now,
-          appVersionLoader: () async => '1.0.0+13',
+          appVersionLoader: () async => '1.0.0+14',
           rpcInvoker: (params) async {
             recordedCalls.add(params);
             return <String, dynamic>{

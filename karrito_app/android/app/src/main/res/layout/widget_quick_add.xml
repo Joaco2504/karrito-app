@@ -15,7 +15,9 @@
         android:id="@+id/widget_quick_add_logo"
         android:layout_width="34dp"
         android:layout_height="34dp"
+        android:clickable="true"
         android:contentDescription="@string/widget_quick_add_logo_cd"
+        android:focusable="true"
         android:src="@mipmap/ic_launcher" />
 
     <TextView
@@ -25,7 +27,9 @@
         android:layout_marginStart="10dp"
         android:layout_marginEnd="8dp"
         android:layout_weight="1"
+        android:clickable="true"
         android:ellipsize="end"
+        android:focusable="true"
         android:gravity="center_vertical"
         android:maxLines="1"
         android:minHeight="40dp"
@@ -33,29 +37,35 @@
         android:textColor="@color/widget_text_secondary"
         android:textSize="14sp" />
 
-    <View
+    <ImageView
         android:layout_width="1dp"
         android:layout_height="24dp"
         android:layout_marginEnd="6dp"
-        android:background="@color/widget_divider" />
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_divider_bg" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_quick_add_mic"
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:background="@drawable/widget_icon_circle_bg"
+        android:clickable="true"
         android:contentDescription="@string/widget_quick_add_mic_cd"
+        android:focusable="true"
         android:padding="9dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_mic" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_quick_add_camera"
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:layout_marginStart="6dp"
         android:background="@drawable/widget_icon_circle_bg"
+        android:clickable="true"
         android:contentDescription="@string/widget_quick_add_camera_cd"
+        android:focusable="true"
         android:padding="9dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_camera" />

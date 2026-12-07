@@ -16,4 +16,14 @@
     <string name="widget_quick_add_logo_cd">Abrir Karrito</string>
     <string name="widget_quick_add_mic_cd">Dictar producto por voz</string>
     <string name="widget_quick_add_camera_cd">Escanear lista con cámara</string>
+    <string name="widget_preview_pending">3 pendientes</string>
+    <string name="widget_preview_item_1_name">Tomate</string>
+    <string name="widget_preview_item_1_meta">1/2 kg</string>
+    <string name="widget_preview_item_1_aisle">Verdulería</string>
+    <string name="widget_preview_item_2_name">Leche</string>
+    <string name="widget_preview_item_2_meta">1 l · La Serenísima</string>
+    <string name="widget_preview_item_2_aisle">Lácteos</string>
+    <string name="widget_preview_item_3_name">Pan</string>
+    <string name="widget_preview_item_3_meta">1 kg</string>
+    <string name="widget_preview_item_3_aisle">Panificados</string>
 </resources>

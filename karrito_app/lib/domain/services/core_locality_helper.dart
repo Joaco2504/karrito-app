@@ -43,7 +43,7 @@ class CoreVersionHelper {
   CoreVersionHelper._();
 
   /// Extrae únicamente la parte `major.minor.patch` de una versión como
-  /// `'1.0.0+13'` -> `'1.0.0'`.
+  /// `'1.0.0+14'` -> `'1.0.0'`.
   static String extractSemanticVersion(String rawVersion) {
     final trimmed = rawVersion.trim();
     if (trimmed.isEmpty) return '1.0.0';

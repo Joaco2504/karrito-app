@@ -56,23 +56,27 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <ImageButton
+        <ImageView
             android:id="@+id/widget_refresh_button"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@drawable/widget_icon_circle_bg"
+            android:clickable="true"
             android:contentDescription="@string/widget_refresh_cd"
+            android:focusable="true"
             android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
 
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="9dp"
         android:layout_marginBottom="8dp"
-        android:background="@color/widget_divider" />
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_divider_bg" />
 
     <FrameLayout
         android:layout_width="match_parent"

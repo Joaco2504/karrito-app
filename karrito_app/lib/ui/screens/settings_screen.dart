@@ -710,68 +710,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           showActiveBadge: true,
                           onChanged: controller.setRemindersEnabled,
                         ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: karritoColors.fieldSurface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: karritoColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.notification_add_outlined,
-                                size: 19,
-                                color: karritoColors.accentSoft,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      AppStrings.settingsTestReminderTitle,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      AppStrings.settingsTestReminderSubtitle,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: karritoColors.textSecondary,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              KarritoBounceButton(
-                                child: OutlinedButton(
-                                  key: const ValueKey<String>(
-                                    'settings_test_reminder_button',
-                                  ),
-                                  onPressed: controller.sendTestPendingReminder,
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(0, 38),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    AppStrings.settingsTestReminderButton,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 14),
                           child: Divider(height: 1),

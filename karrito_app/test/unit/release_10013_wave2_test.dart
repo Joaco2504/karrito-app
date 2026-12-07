@@ -816,7 +816,7 @@ void main() {
       );
 
       testWidgets(
-        'SettingsScreen shows Probar recordatorio de compra and sends test reminder',
+        'SettingsScreen keeps Recordatorios de compras pendientes switch and omits test reminder card (1.0.0+14)',
         (tester) async {
           final db = AppDatabase(NativeDatabase.memory());
           final push = _RecordingPushService();
@@ -841,23 +841,16 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final testBtn = find.byKey(
-            const ValueKey<String>('settings_test_reminder_button'),
-          );
-          await tester.scrollUntilVisible(testBtn, 300);
+          final remindersTitle = find.text(AppStrings.settingsRemindersTitle);
+          await tester.scrollUntilVisible(remindersTitle, 300);
           await tester.pumpAndSettle();
 
+          expect(remindersTitle, findsOneWidget);
           expect(
-            find.text(AppStrings.settingsTestReminderTitle),
-            findsOneWidget,
+            find.byKey(const ValueKey<String>('settings_test_reminder_button')),
+            findsNothing,
           );
-          expect(testBtn, findsOneWidget);
-
-          await tester.tap(testBtn);
-          await tester.pumpAndSettle();
-
-          expect(push.testReminderCalls, hasLength(1));
-          expect(push.testReminderCalls.last.pendingCount, 0);
+          expect(find.text(AppStrings.settingsTestReminderTitle), findsNothing);
 
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pumpAndSettle();

@@ -262,6 +262,17 @@ class ShoppingRepository {
     return query.watch();
   }
 
+  Future<List<ShoppingItemEntity>> getItemsForList(String listId) {
+    final query = _db.select(_db.localItems)
+      ..where((t) => t.listId.equals(listId))
+      ..orderBy([
+        (t) => OrderingTerm(expression: t.isChecked, mode: OrderingMode.asc),
+        (t) => OrderingTerm(expression: t.position, mode: OrderingMode.asc),
+        (t) => OrderingTerm(expression: t.updatedAt, mode: OrderingMode.asc),
+      ]);
+    return query.get();
+  }
+
   Stream<Map<(String, String), int>> watchAisleOrderMap() {
     return _db.select(_db.localAisleOrder).watch().map((rows) {
       return <(String, String), int>{
@@ -1234,6 +1245,116 @@ class ShoppingRepository {
       ),
     );
     await _touchList(item.listId, now);
+  }
+
+  /// Marca como comprados (`isChecked = true`) todos los productos pendientes
+  /// del rubro [storeCategory] dentro de [listId] en una sola transacción y
+  /// devuelve los IDs que efectivamente cambiaron (para soportar «Deshacer»).
+  Future<List<String>> markAllPendingInStore({
+    required String listId,
+    required String storeCategory,
+  }) async {
+    final now = DateTime.now();
+    return _db.transaction(() async {
+      final pendingRows =
+          await (_db.select(_db.localItems)..where(
+                (t) =>
+                    t.listId.equals(listId) &
+                    t.storeCategory.equals(storeCategory) &
+                    t.isChecked.equals(false),
+              ))
+              .get();
+
+      if (pendingRows.isEmpty) {
+        return const <String>[];
+      }
+
+      final pendingAiIds = <String>[];
+      final regularIds = <String>[];
+      for (final row in pendingRows) {
+        if (row.syncStatus == 'pending_ai') {
+          pendingAiIds.add(row.id);
+        } else {
+          regularIds.add(row.id);
+        }
+      }
+
+      if (regularIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(regularIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(true),
+            updatedAt: Value(now),
+            syncStatus: const Value('pending'),
+          ),
+        );
+      }
+
+      if (pendingAiIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(pendingAiIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(true),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await _touchList(listId, now);
+      return pendingRows.map((row) => row.id).toList(growable: false);
+    });
+  }
+
+  /// Actualiza el estado `isChecked` de un conjunto específico de ítems (usado
+  /// por «Deshacer» al marcar todo un rubro).
+  Future<void> setItemsCheckedByIds({
+    required String listId,
+    required List<String> itemIds,
+    required bool isChecked,
+  }) async {
+    if (itemIds.isEmpty) return;
+    final now = DateTime.now();
+    await _db.transaction(() async {
+      final rows = await (_db.select(
+        _db.localItems,
+      )..where((t) => t.listId.equals(listId) & t.id.isIn(itemIds))).get();
+      if (rows.isEmpty) return;
+
+      final pendingAiIds = <String>[];
+      final regularIds = <String>[];
+      for (final row in rows) {
+        if (row.syncStatus == 'pending_ai') {
+          pendingAiIds.add(row.id);
+        } else {
+          regularIds.add(row.id);
+        }
+      }
+
+      if (regularIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(regularIds))).write(
+          LocalItemsCompanion(
+            isChecked: Value(isChecked),
+            updatedAt: Value(now),
+            syncStatus: const Value('pending'),
+          ),
+        );
+      }
+      if (pendingAiIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(pendingAiIds))).write(
+          LocalItemsCompanion(
+            isChecked: Value(isChecked),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+      await _touchList(listId, now);
+    });
   }
 
   Future<void> updateItemAndLearn({

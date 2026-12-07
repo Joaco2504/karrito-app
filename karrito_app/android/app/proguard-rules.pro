@@ -51,9 +51,15 @@
 
 # Keep Karrito native Android Home Screen widgets & RemoteViewsService.
 -keep class com.karrito.karrito_app.KarritoListWidgetProvider { *; }
+-keep class com.karrito.karrito_app.KarritoListWidgetProvider$* { *; }
 -keep class com.karrito.karrito_app.KarritoListWidgetService { *; }
 -keep class com.karrito.karrito_app.KarritoListWidgetService$* { *; }
+-keep class com.karrito.karrito_app.KarritoListRemoteViewsFactory { *; }
 -keep class com.karrito.karrito_app.KarritoQuickAddWidgetProvider { *; }
+-keep class com.karrito.karrito_app.KarritoQuickAddWidgetProvider$* { *; }
+-keep class com.karrito.karrito_app.KarritoWidgetStore { *; }
+-keep class com.karrito.karrito_app.WidgetItemData { *; }
+-keep class com.karrito.karrito_app.WidgetSnapshotData { *; }
 
 # Suppress optional compile-only annotation warnings during R8 shrinking.
 -dontwarn com.google.errorprone.annotations.**

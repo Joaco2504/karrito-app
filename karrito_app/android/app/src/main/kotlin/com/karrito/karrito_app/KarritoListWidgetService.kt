@@ -13,7 +13,7 @@ class KarritoListWidgetService : RemoteViewsService() {
     }
 }
 
-private class KarritoListRemoteViewsFactory(
+class KarritoListRemoteViewsFactory(
     private val context: Context,
 ) : RemoteViewsService.RemoteViewsFactory {
     private var snapshot: WidgetSnapshotData = WidgetSnapshotData(
@@ -24,13 +24,19 @@ private class KarritoListRemoteViewsFactory(
     )
 
     override fun onCreate() {
-        reloadSnapshot()
+        try {
+            reloadSnapshot()
+        } catch (_: Throwable) {
+            snapshot = WidgetSnapshotData("", "", 0, emptyList())
+        }
     }
 
     override fun onDataSetChanged() {
         val identityToken = Binder.clearCallingIdentity()
         try {
             reloadSnapshot()
+        } catch (_: Throwable) {
+            snapshot = WidgetSnapshotData("", "", 0, emptyList())
         } finally {
             Binder.restoreCallingIdentity(identityToken)
         }
@@ -47,24 +53,28 @@ private class KarritoListRemoteViewsFactory(
     override fun getCount(): Int = snapshot.items.size
 
     override fun getViewAt(position: Int): RemoteViews? {
-        if (position < 0 || position >= snapshot.items.size) return null
-        val item = snapshot.items[position]
-        val views = RemoteViews(context.packageName, R.layout.widget_active_list_item)
-        views.setTextViewText(R.id.widget_item_name, item.name)
-        views.setTextViewText(R.id.widget_item_meta, item.subtitle)
+        return try {
+            if (position < 0 || position >= snapshot.items.size) return null
+            val item = snapshot.items[position]
+            val views = RemoteViews(context.packageName, R.layout.widget_active_list_item)
+            views.setTextViewText(R.id.widget_item_name, item.name)
+            views.setTextViewText(R.id.widget_item_meta, item.subtitle)
 
-        if (item.aisleName.isNotEmpty()) {
-            views.setViewVisibility(R.id.widget_item_aisle, View.VISIBLE)
-            views.setTextViewText(R.id.widget_item_aisle, item.aisleName)
-        } else {
-            views.setViewVisibility(R.id.widget_item_aisle, View.GONE)
-        }
+            if (item.aisleName.isNotEmpty()) {
+                views.setViewVisibility(R.id.widget_item_aisle, View.VISIBLE)
+                views.setTextViewText(R.id.widget_item_aisle, item.aisleName)
+            } else {
+                views.setViewVisibility(R.id.widget_item_aisle, View.GONE)
+            }
 
-        val fillInIntent = Intent().apply {
-            data = KarritoListWidgetProvider.buildOpenListUri(snapshot.listId)
+            val fillInIntent = Intent().apply {
+                data = KarritoListWidgetProvider.buildOpenListUri(snapshot.listId)
+            }
+            views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
+            views
+        } catch (_: Throwable) {
+            null
         }
-        views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
-        return views
     }
 
     override fun getLoadingView(): RemoteViews? = null
