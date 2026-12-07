@@ -522,34 +522,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           AppStrings.settingsAppearanceLabel,
                         ),
                         const SizedBox(height: 8),
-                        SegmentedButton<String>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment<String>(
-                              value: 'light',
-                              icon: Icon(Icons.light_mode_rounded, size: 16),
-                              label: Text(AppStrings.themeLightLabel),
-                            ),
-                            ButtonSegment<String>(
-                              value: 'dark',
-                              icon: Icon(Icons.dark_mode_rounded, size: 16),
-                              label: Text(AppStrings.themeDarkLabel),
-                            ),
-                            ButtonSegment<String>(
-                              value: 'system',
-                              icon: Icon(
-                                Icons.brightness_auto_rounded,
-                                size: 16,
-                              ),
-                              label: Text(AppStrings.themeSystemLabel),
-                            ),
-                          ],
-                          selected: <String>{currentTheme},
-                          onSelectionChanged: (selection) {
-                            if (selection.isNotEmpty) {
-                              controller.setThemeMode(selection.first);
-                            }
-                          },
+                        _ThemeModeSegmentedSelector(
+                          key: const ValueKey<String>(
+                            'settings_theme_selector',
+                          ),
+                          selectedMode: currentTheme,
+                          onSelected: controller.setThemeMode,
                         ),
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 14),
@@ -1035,6 +1013,170 @@ class _PreferenceToggleRow extends StatelessWidget {
         const SizedBox(width: 8),
         Switch(key: switchKey, value: value, onChanged: onChanged),
       ],
+    );
+  }
+}
+
+class _ThemeModeOption {
+  const _ThemeModeOption({
+    required this.value,
+    required this.label,
+    required this.icon,
+  });
+
+  final String value;
+  final String label;
+  final IconData icon;
+}
+
+class _ThemeModeSegmentedSelector extends StatelessWidget {
+  const _ThemeModeSegmentedSelector({
+    required this.selectedMode,
+    required this.onSelected,
+    super.key,
+  });
+
+  static const Color _activeBackground = Color(0xFF873FE8);
+  static const Color _inactiveLightBackground = Color(0xFFEFE9FA);
+  static const Color _inactiveDarkBackground = Color(0xFF251B35);
+  static const Color _inactiveLightForeground = Color(0xFF1F1633);
+  static const Color _inactiveDarkForeground = Color(0xFFF3EEFF);
+
+  static const List<_ThemeModeOption> _options = <_ThemeModeOption>[
+    _ThemeModeOption(
+      value: 'light',
+      label: AppStrings.themeLightLabel,
+      icon: Icons.light_mode_rounded,
+    ),
+    _ThemeModeOption(
+      value: 'dark',
+      label: AppStrings.themeDarkLabel,
+      icon: Icons.dark_mode_rounded,
+    ),
+    _ThemeModeOption(
+      value: 'system',
+      label: AppStrings.themeSystemLabel,
+      icon: Icons.brightness_auto_rounded,
+    ),
+  ];
+
+  final String selectedMode;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final karritoColors = theme.extension<KarritoColors>()!;
+    final isDark = theme.brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final normalizedSelection =
+        (selectedMode == 'light' || selectedMode == 'dark')
+        ? selectedMode
+        : 'system';
+    final inactiveBg = isDark
+        ? _inactiveDarkBackground
+        : _inactiveLightBackground;
+    final inactiveFg = isDark
+        ? _inactiveDarkForeground
+        : _inactiveLightForeground;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: inactiveBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: karritoColors.border, width: 1),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < _options.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: _ThemeSegmentTile(
+                key: ValueKey<String>('theme_segment_${_options[i].value}'),
+                option: _options[i],
+                isSelected: normalizedSelection == _options[i].value,
+                activeBackground: _activeBackground,
+                inactiveBackground: inactiveBg,
+                inactiveForeground: inactiveFg,
+                disableAnimations: disableAnimations,
+                onTap: () => onSelected(_options[i].value),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeSegmentTile extends StatelessWidget {
+  const _ThemeSegmentTile({
+    required this.option,
+    required this.isSelected,
+    required this.activeBackground,
+    required this.inactiveBackground,
+    required this.inactiveForeground,
+    required this.disableAnimations,
+    required this.onTap,
+    super.key,
+  });
+
+  final _ThemeModeOption option;
+  final bool isSelected;
+  final Color activeBackground;
+  final Color inactiveBackground;
+  final Color inactiveForeground;
+  final bool disableAnimations;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final background = isSelected ? activeBackground : inactiveBackground;
+    final foreground = isSelected ? Colors.white : inactiveForeground;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: option.label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedContainer(
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(option.icon, size: 20, color: foreground),
+                const SizedBox(height: 5),
+                Text(
+                  option.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

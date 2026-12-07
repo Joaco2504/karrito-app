@@ -504,18 +504,20 @@ void main() {
         expect(overflowErr, isNull, reason: overflowErr?.toString());
 
         final markAllButton = find.byKey(
-          const ValueKey<String>('mark_all_store_button'),
+          const ValueKey<String>('store_selection_toggle_button'),
         );
         await tester.ensureVisible(markAllButton);
         await tester.pumpAndSettle();
         expect(markAllButton, findsOneWidget);
+        expect(find.text(AppStrings.markAllStoreButton), findsOneWidget);
         expect(find.text(AppStrings.reorderAislesButton), findsOneWidget);
 
         await tester.tap(markAllButton);
         await tester.pumpAndSettle();
 
-        // Button hides when active store has 0 pending items.
-        expect(markAllButton, findsNothing);
+        // Control stays visible and transitions to «Desmarcar todo» when all items are checked.
+        expect(markAllButton, findsOneWidget);
+        expect(find.text(AppStrings.unmarkAllStoreButton), findsOneWidget);
 
         // Floating SnackBar with Deshacer appears.
         expect(
@@ -529,11 +531,12 @@ void main() {
         final undoFinder = find.text(AppStrings.undoButton);
         expect(undoFinder, findsOneWidget);
 
-        // Tap Deshacer -> items in Supermercado become pending again and button reappears.
+        // Tap Deshacer -> items in Supermercado become pending again and label returns to Marcar todo.
         await tester.tap(undoFinder);
         await tester.pumpAndSettle();
 
         expect(markAllButton, findsOneWidget);
+        expect(find.text(AppStrings.markAllStoreButton), findsOneWidget);
         final supItems =
             await (db.select(db.localItems)..where(
                   (t) =>
@@ -756,10 +759,10 @@ void main() {
             expect(proguard, contains(className));
           }
 
-          expect(ErrorReporterService.fallbackAppVersion, '1.0.0+14');
+          expect(ErrorReporterService.fallbackAppVersion, '1.0.0+15');
           expect(
             File('pubspec.yaml').readAsStringSync(),
-            contains('version: 1.0.0+14'),
+            contains('version: 1.0.0+15'),
           );
         },
       );

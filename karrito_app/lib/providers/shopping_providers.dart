@@ -1028,10 +1028,50 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     _triggerBackgroundSync();
   }
 
+  Future<void> _syncRemindersAndHomeWidgetForActiveList(
+    ShoppingListEntity activeList,
+  ) async {
+    final currentItems = await _repo.getItemsForList(activeList.id);
+    final remainingPending = currentItems.where((i) => !i.isChecked).toList();
+    final prefs = ref.read(preferencesProvider).value;
+    final pushService = ref.read(pushNotificationServiceProvider);
+    if (remainingPending.isEmpty || prefs?.remindersEnabled != true) {
+      unawaited(pushService.cancelPendingItemsReminder());
+    } else {
+      unawaited(
+        pushService.schedulePendingItemsReminder(
+          pendingCount: remainingPending.length,
+          listTitle: activeList.title,
+          sampleItemNames:
+              FirebasePushNotificationService.buildSampleItemLabels(
+                remainingPending,
+              ),
+        ),
+      );
+    }
+
+    try {
+      final aisleOrderMap = await _repo.getAisleOrderMap();
+      unawaited(
+        ref
+            .read(homeWidgetServiceProvider)
+            .syncActiveListSnapshot(
+              KarritoWidgetSnapshot.fromListAndItems(
+                activeList: activeList,
+                items: currentItems,
+                aisleOrderMap: aisleOrderMap,
+              ),
+            ),
+      );
+    } catch (e) {
+      debugPrint('Karrito widget sync after bulk toggle skipped: $e');
+    }
+  }
+
   /// Marca todos los productos pendientes de [storeCategory] en la lista activa
-  /// en una sola operación, dispara sincronización y cancela el recordatorio si
-  /// ya no quedan pendientes en toda la lista. Devuelve los IDs modificados
-  /// para habilitar «Deshacer».
+  /// en una sola operación, dispara sincronización, actualiza el widget nativo
+  /// de Android y cancela o reprograma el recordatorio local. Devuelve los IDs
+  /// modificados para habilitar «Deshacer».
   Future<List<String>> markAllPendingInStoreForActiveList(
     String storeCategory,
   ) async {
@@ -1059,61 +1099,55 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     }
 
     _triggerBackgroundSync();
-
-    // Revisar si quedaron pendientes en el resto de la lista activa para
-    // cancelar el recordatorio de inmediato cuando ya se completó todo.
-    final currentItems = await _repo.getItemsForList(activeList.id);
-    final remainingPending = currentItems.where((i) => !i.isChecked).toList();
-    final pushService = ref.read(pushNotificationServiceProvider);
-    if (remainingPending.isEmpty || prefs?.remindersEnabled != true) {
-      unawaited(pushService.cancelPendingItemsReminder());
-    } else {
-      unawaited(
-        pushService.schedulePendingItemsReminder(
-          pendingCount: remainingPending.length,
-          listTitle: activeList.title,
-          sampleItemNames:
-              FirebasePushNotificationService.buildSampleItemLabels(
-                remainingPending,
-              ),
-        ),
-      );
-    }
+    await _syncRemindersAndHomeWidgetForActiveList(activeList);
 
     return markedIds;
   }
 
-  /// Deshace un «Marcar todo» restaurando `isChecked = false` únicamente en
-  /// [itemIds], sincronizando y re-evaluando el recordatorio local.
-  Future<void> undoMarkItemsChecked(List<String> itemIds) async {
+  /// Desmarca todos los productos tachados de [storeCategory] en la lista
+  /// activa en una sola operación, sincroniza en segundo plano y actualiza los
+  /// recordatorios locales y el widget nativo de Android. Devuelve los IDs
+  /// modificados para habilitar «Deshacer».
+  Future<List<String>> unmarkAllCheckedInStoreForActiveList(
+    String storeCategory,
+  ) async {
+    final activeList = ref.read(activeListProvider);
+    if (activeList == null) return const <String>[];
+
+    final unmarkedIds = await _repo.unmarkAllCheckedInStore(
+      listId: activeList.id,
+      storeCategory: storeCategory,
+    );
+    if (unmarkedIds.isEmpty) return const <String>[];
+
+    _triggerBackgroundSync();
+    await _syncRemindersAndHomeWidgetForActiveList(activeList);
+
+    return unmarkedIds;
+  }
+
+  /// Revierte un cambio masivo de selección del rubro restaurando
+  /// `isChecked = restoreChecked` únicamente en [itemIds], sincronizando y
+  /// actualizando los recordatorios locales y el widget de Android.
+  Future<void> undoStoreSelectionChange({
+    required List<String> itemIds,
+    required bool restoreChecked,
+  }) async {
     final activeList = ref.read(activeListProvider);
     if (activeList == null || itemIds.isEmpty) return;
     await _repo.setItemsCheckedByIds(
       listId: activeList.id,
       itemIds: itemIds,
-      isChecked: false,
+      isChecked: restoreChecked,
     );
     _triggerBackgroundSync();
+    await _syncRemindersAndHomeWidgetForActiveList(activeList);
+  }
 
-    final prefs = ref.read(preferencesProvider).value;
-    if (prefs?.remindersEnabled == true) {
-      final currentItems = await _repo.getItemsForList(activeList.id);
-      final remainingPending = currentItems.where((i) => !i.isChecked).toList();
-      if (remainingPending.isNotEmpty) {
-        unawaited(
-          ref
-              .read(pushNotificationServiceProvider)
-              .schedulePendingItemsReminder(
-                pendingCount: remainingPending.length,
-                listTitle: activeList.title,
-                sampleItemNames:
-                    FirebasePushNotificationService.buildSampleItemLabels(
-                      remainingPending,
-                    ),
-              ),
-        );
-      }
-    }
+  /// Deshace un «Marcar todo» restaurando `isChecked = false` únicamente en
+  /// [itemIds], sincronizando y re-evaluando recordatorios y widget nativo.
+  Future<void> undoMarkItemsChecked(List<String> itemIds) {
+    return undoStoreSelectionChange(itemIds: itemIds, restoreChecked: false);
   }
 
   Future<bool> updateItem({

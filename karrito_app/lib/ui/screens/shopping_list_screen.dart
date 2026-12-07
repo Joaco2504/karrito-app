@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,6 +36,32 @@ import '../widgets/profile_menu_sheet.dart';
 import 'monthly_expenses_screen.dart';
 import 'plans_screen.dart';
 import 'settings_screen.dart';
+
+/// Estados visuales del control circular de selección masiva del rubro activo.
+enum StoreSelectionToggleState {
+  /// Ningún producto marcado (`checkedCount == 0`).
+  noneChecked,
+
+  /// Algunos productos marcados y otros pendientes (`0 < checkedCount < totalCount`).
+  partiallyChecked,
+
+  /// Todos los productos del rubro marcados (`checkedCount == totalCount`).
+  allChecked,
+}
+
+/// Calcula el estado del selector circular de tres estados para un rubro.
+StoreSelectionToggleState resolveStoreSelectionToggleState({
+  required int checkedCount,
+  required int totalCount,
+}) {
+  if (totalCount <= 0 || checkedCount <= 0) {
+    return StoreSelectionToggleState.noneChecked;
+  }
+  if (checkedCount >= totalCount) {
+    return StoreSelectionToggleState.allChecked;
+  }
+  return StoreSelectionToggleState.partiallyChecked;
+}
 
 /// Ordena los pasillos dentro de un comercio poniendo primero los pasillos con
 /// al menos un producto sin marcar (respetando el orden personalizado guardado
@@ -374,12 +401,16 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         .clearCheckedItemsForActiveList();
   }
 
-  Future<void> _handleMarkAllInStore(String storeCategory) async {
+  Future<void> _handleToggleAllInStore({
+    required String storeCategory,
+    required StoreSelectionToggleState selectionState,
+  }) async {
     final controller = ref.read(shoppingControllerProvider.notifier);
-    final markedIds = await controller.markAllPendingInStoreForActiveList(
-      storeCategory,
-    );
-    if (markedIds.isEmpty || !mounted) return;
+    final isUnmarking = selectionState == StoreSelectionToggleState.allChecked;
+    final affectedIds = isUnmarking
+        ? await controller.unmarkAllCheckedInStoreForActiveList(storeCategory)
+        : await controller.markAllPendingInStoreForActiveList(storeCategory);
+    if (affectedIds.isEmpty || !mounted) return;
 
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
@@ -387,14 +418,27 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       SnackBar(
         key: const ValueKey<String>('mark_all_store_snackbar'),
         content: Text(
-          AppStrings.markAllStoreSuccessNotice(markedIds.length, storeCategory),
+          isUnmarking
+              ? AppStrings.unmarkAllStoreSuccessNotice(
+                  affectedIds.length,
+                  storeCategory,
+                )
+              : AppStrings.markAllStoreSuccessNotice(
+                  affectedIds.length,
+                  storeCategory,
+                ),
         ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: AppStrings.undoButton,
           onPressed: () {
-            unawaited(controller.undoMarkItemsChecked(markedIds));
+            unawaited(
+              controller.undoStoreSelectionChange(
+                itemIds: affectedIds,
+                restoreChecked: isUnmarking,
+              ),
+            );
           },
         ),
       ),
@@ -673,9 +717,16 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       aisleOrderMap: aisleOrderMap,
     );
 
+    final activeStoreTotalCount = activeStoreItems.length;
     final activeStorePendingCount = activeStoreItems
         .where((i) => !i.isChecked)
         .length;
+    final activeStoreCheckedCount =
+        activeStoreTotalCount - activeStorePendingCount;
+    final activeStoreSelectionState = resolveStoreSelectionToggleState(
+      checkedCount: activeStoreCheckedCount,
+      totalCount: activeStoreTotalCount,
+    );
 
     final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
       1.0,
@@ -1689,84 +1740,106 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       child: wrapMaxWidth(
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 12, 2),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 2,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
-                                  ),
-                                  child: Text(
-                                    '$effectiveStore · ${sortedAisles.length} ${sortedAisles.length == 1 ? 'pasillo' : 'pasillos'}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: karritoColors.textSecondary,
-                                      fontWeight: FontWeight.w700,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final rightMaxWidth = math.max(
+                                0.0,
+                                constraints.maxWidth - 68,
+                              );
+                              return Row(
+                                key: const ValueKey<String>('store_header_row'),
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    fit: FlexFit.tight,
+                                    child: Text(
+                                      '$effectiveStore · ${sortedAisles.length} ${sortedAisles.length == 1 ? 'pasillo' : 'pasillos'}',
+                                      key: const ValueKey<String>(
+                                        'store_header_summary_text',
+                                      ),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: karritoColors.textSecondary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                   ),
-                                ),
-                                Wrap(
-                                  spacing: 2,
-                                  runSpacing: 2,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (activeStorePendingCount > 0)
-                                      KarritoBounceButton(
-                                        child: TextButton.icon(
-                                          key: const ValueKey<String>(
-                                            'mark_all_store_button',
-                                          ),
-                                          onPressed: () =>
-                                              _handleMarkAllInStore(
-                                                effectiveStore,
+                                  const SizedBox(width: 6),
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: rightMaxWidth,
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (activeStoreTotalCount > 0) ...[
+                                            _StoreTriStateToggleButton(
+                                              key: const ValueKey<String>(
+                                                'store_selection_toggle_button',
                                               ),
-                                          icon: const Icon(
-                                            Icons.done_all_rounded,
-                                            size: 17,
-                                          ),
-                                          label: const Text(
-                                            AppStrings.markAllStoreButton,
-                                          ),
-                                          style: TextButton.styleFrom(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 6,
+                                              selectionState:
+                                                  activeStoreSelectionState,
+                                              onTap: () =>
+                                                  _handleToggleAllInStore(
+                                                    storeCategory:
+                                                        effectiveStore,
+                                                    selectionState:
+                                                        activeStoreSelectionState,
+                                                  ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                          ],
+                                          KarritoBounceButton(
+                                            child: TextButton.icon(
+                                              key: const ValueKey<String>(
+                                                'reorder_aisles_button',
+                                              ),
+                                              onPressed: () =>
+                                                  _openAisleReorder(
+                                                    effectiveStore,
+                                                    itemsByAisle,
+                                                  ),
+                                              icon: const Icon(
+                                                Icons.reorder_rounded,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                AppStrings.reorderAislesButton,
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              style: TextButton.styleFrom(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                minimumSize: const Size(0, 36),
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 6,
+                                                    ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                    KarritoBounceButton(
-                                      child: TextButton.icon(
-                                        onPressed: () => _openAisleReorder(
-                                          effectiveStore,
-                                          itemsByAisle,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.reorder_rounded,
-                                          size: 18,
-                                        ),
-                                        label: const Text(
-                                          AppStrings.reorderAislesButton,
-                                        ),
-                                        style: TextButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                        ),
+                                        ],
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -2383,6 +2456,116 @@ class _EmptyListPlaceholder extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StoreTriStateToggleButton extends StatelessWidget {
+  const _StoreTriStateToggleButton({
+    required this.selectionState,
+    required this.onTap,
+    super.key,
+  });
+
+  static const Color _primaryViolet = Color(0xFF873FE8);
+
+  final StoreSelectionToggleState selectionState;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final karritoColors = theme.extension<KarritoColors>()!;
+    final isDark = theme.brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final isAllChecked = selectionState == StoreSelectionToggleState.allChecked;
+    final isFilled = selectionState != StoreSelectionToggleState.noneChecked;
+    final label = isAllChecked
+        ? AppStrings.unmarkAllStoreButton
+        : AppStrings.markAllStoreButton;
+    final uncheckedBorderColor = isDark
+        ? const Color(0xFF9890A8)
+        : const Color(0xFF8C869A);
+
+    Widget? circleIcon;
+    if (selectionState == StoreSelectionToggleState.allChecked) {
+      circleIcon = const Icon(
+        Icons.check_rounded,
+        key: ValueKey<String>('store_selection_icon_check'),
+        size: 15,
+        color: Colors.white,
+      );
+    } else if (selectionState == StoreSelectionToggleState.partiallyChecked) {
+      circleIcon = const Icon(
+        Icons.remove_rounded,
+        key: ValueKey<String>('store_selection_icon_partial'),
+        size: 15,
+        color: Colors.white,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: label,
+      child: KarritoBounceButton(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      key: const ValueKey<String>(
+                        'store_selection_toggle_circle',
+                      ),
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isFilled ? _primaryViolet : Colors.transparent,
+                        border: isFilled
+                            ? null
+                            : Border.all(
+                                color: uncheckedBorderColor,
+                                width: 1.5,
+                              ),
+                      ),
+                      alignment: Alignment.center,
+                      child: circleIcon,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: isAllChecked
+                            ? (isDark
+                                  ? karritoColors.accentSoft
+                                  : _primaryViolet)
+                            : colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

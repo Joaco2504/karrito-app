@@ -1307,6 +1307,66 @@ class ShoppingRepository {
     });
   }
 
+  /// Desmarca (`isChecked = false`) todos los productos comprados del rubro
+  /// [storeCategory] dentro de [listId] en una sola transacción y devuelve los
+  /// IDs modificados (para soportar «Deshacer»).
+  Future<List<String>> unmarkAllCheckedInStore({
+    required String listId,
+    required String storeCategory,
+  }) async {
+    final now = DateTime.now();
+    return _db.transaction(() async {
+      final checkedRows =
+          await (_db.select(_db.localItems)..where(
+                (t) =>
+                    t.listId.equals(listId) &
+                    t.storeCategory.equals(storeCategory) &
+                    t.isChecked.equals(true),
+              ))
+              .get();
+
+      if (checkedRows.isEmpty) {
+        return const <String>[];
+      }
+
+      final pendingAiIds = <String>[];
+      final regularIds = <String>[];
+      for (final row in checkedRows) {
+        if (row.syncStatus == 'pending_ai') {
+          pendingAiIds.add(row.id);
+        } else {
+          regularIds.add(row.id);
+        }
+      }
+
+      if (regularIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(regularIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(false),
+            updatedAt: Value(now),
+            syncStatus: const Value('pending'),
+          ),
+        );
+      }
+
+      if (pendingAiIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(pendingAiIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(false),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await _touchList(listId, now);
+      return checkedRows.map((row) => row.id).toList(growable: false);
+    });
+  }
+
   /// Actualiza el estado `isChecked` de un conjunto específico de ítems (usado
   /// por «Deshacer» al marcar todo un rubro).
   Future<void> setItemsCheckedByIds({

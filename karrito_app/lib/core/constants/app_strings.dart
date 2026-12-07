@@ -100,11 +100,16 @@ class AppStrings {
   static const String frequentButton = 'Frecuentes';
   static const String reorderAislesButton = 'Ordenar pasillos';
   static const String markAllStoreButton = 'Marcar todo';
+  static const String unmarkAllStoreButton = 'Desmarcar todo';
   static const String undoButton = 'Deshacer';
   static String markAllStoreSuccessNotice(int count, String storeName) =>
       count == 1
       ? 'Marcamos 1 producto de $storeName.'
       : 'Marcamos $count productos de $storeName.';
+  static String unmarkAllStoreSuccessNotice(int count, String storeName) =>
+      count == 1
+      ? 'Desmarcamos 1 producto de $storeName.'
+      : 'Desmarcamos $count productos de $storeName.';
   static String clearCheckedButton(int count) => 'Limpiar tachados ($count)';
   static const String clearCheckedConfirmTitle = 'Limpiar productos tachados';
   static String clearCheckedConfirmBody(int count, [String? storeName]) {

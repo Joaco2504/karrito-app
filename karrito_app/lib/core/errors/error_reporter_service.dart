@@ -99,7 +99,7 @@ class ErrorReporterService {
   /// `PlatformDispatcher.instance.onError`) y el provider por defecto.
   static final ErrorReporterService instance = ErrorReporterService();
 
-  static const String fallbackAppVersion = '1.0.0+14';
+  static const String fallbackAppVersion = '1.0.0+15';
   static const String _historyFileName = 'karrito_error_history.json';
   static const MethodChannel _diagnosticsChannel = MethodChannel(
     'com.karrito.app/diagnostics',
