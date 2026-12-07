@@ -111,13 +111,16 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
   /// renders, isolating every SDK in its own `try / catch` block so no external
   /// service can ever block or crash app startup.
   Future<void> _initializeDeferredServices() async {
-    // 0. Native Android home widget deep links & initial snapshot (offline-safe)
+    // 0. Native Android home widget deep links, pending widget toggles & initial snapshot (offline-safe)
     unawaited(() async {
       try {
         if (!mounted) return;
         final widgetService = ref.read(homeWidgetServiceProvider);
         _homeWidgetService = widgetService;
         widgetService.setOnDeepLinkListener(_handleWidgetDeepLinkAction);
+        await ref
+            .read(shoppingControllerProvider.notifier)
+            .syncPendingWidgetToggles();
         final initialAction = await widgetService.consumeInitialDeepLink();
         if (initialAction != null && mounted) {
           _handleWidgetDeepLinkAction(initialAction);
@@ -194,6 +197,11 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     final pushService = ref.read(pushNotificationServiceProvider);
     if (state == AppLifecycleState.resumed) {
       unawaited(pushService.cancelPendingItemsReminder());
+      unawaited(
+        ref
+            .read(shoppingControllerProvider.notifier)
+            .syncPendingWidgetToggles(),
+      );
       if (ref.read(isOnlineProvider)) {
         unawaited(
           ref
@@ -763,6 +771,51 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     final prefs = prefsAsync.value;
     final coreGate = ref.watch(coreAppGateProvider);
 
+    Widget buildRootScreen() {
+      if (coreGate.isBlocked) {
+        return CoreGateScreen(
+          gateState: coreGate,
+          onRetry: () => ref
+              .read(shoppingControllerProvider.notifier)
+              .recordCoreActivityIfNeeded(force: true),
+          onSignOut: () async {
+            await ref
+                .read(shoppingControllerProvider.notifier)
+                .signOutToGuest();
+            if (!mounted) return;
+            ref
+                .read(coreAppGateProvider.notifier)
+                .update(const CoreAppGateState.allowed());
+            await ref
+                .read(shoppingControllerProvider.notifier)
+                .recordCoreActivityIfNeeded(force: true);
+          },
+        );
+      }
+      if (prefs == null) {
+        return const _StartupPlaceholder();
+      }
+      return prefs.onboardingCompleted
+          ? const ShoppingListScreen()
+          : const OnboardingScreen();
+    }
+
+    Route<dynamic> resolveSafeRoute(RouteSettings settings) {
+      final rawName = settings.name?.trim() ?? '';
+      final widgetAction = KarritoWidgetLaunchAction.parseUri(rawName);
+      if (widgetAction != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _handleWidgetDeepLinkAction(widgetAction);
+          }
+        });
+      }
+      return MaterialPageRoute<void>(
+        settings: const RouteSettings(name: Navigator.defaultRouteName),
+        builder: (_) => buildRootScreen(),
+      );
+    }
+
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: AppStrings.appName,
@@ -779,30 +832,9 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: coreGate.isBlocked
-          ? CoreGateScreen(
-              gateState: coreGate,
-              onRetry: () => ref
-                  .read(shoppingControllerProvider.notifier)
-                  .recordCoreActivityIfNeeded(force: true),
-              onSignOut: () async {
-                await ref
-                    .read(shoppingControllerProvider.notifier)
-                    .signOutToGuest();
-                if (!mounted) return;
-                ref
-                    .read(coreAppGateProvider.notifier)
-                    .update(const CoreAppGateState.allowed());
-                await ref
-                    .read(shoppingControllerProvider.notifier)
-                    .recordCoreActivityIfNeeded(force: true);
-              },
-            )
-          : (prefs == null
-                ? const _StartupPlaceholder()
-                : (prefs.onboardingCompleted
-                      ? const ShoppingListScreen()
-                      : const OnboardingScreen())),
+      home: buildRootScreen(),
+      onGenerateRoute: resolveSafeRoute,
+      onUnknownRoute: resolveSafeRoute,
     );
   }
 }

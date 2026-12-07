@@ -210,8 +210,12 @@ class KarritoWidgetSnapshot {
 }
 
 abstract interface class HomeWidgetService {
-  Future<void> syncActiveListSnapshot(KarritoWidgetSnapshot snapshot);
+  Future<void> syncActiveListSnapshot(
+    KarritoWidgetSnapshot snapshot, {
+    bool force = false,
+  });
   Future<KarritoWidgetLaunchAction?> consumeInitialDeepLink();
+  Future<List<String>> consumePendingWidgetToggles();
   void setOnDeepLinkListener(
     void Function(KarritoWidgetLaunchAction action)? listener,
   );
@@ -239,10 +243,13 @@ class AndroidHomeWidgetService implements HomeWidgetService {
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
 
   @override
-  Future<void> syncActiveListSnapshot(KarritoWidgetSnapshot snapshot) async {
+  Future<void> syncActiveListSnapshot(
+    KarritoWidgetSnapshot snapshot, {
+    bool force = false,
+  }) async {
     if (!_isAndroid) return;
     final signature = snapshot.contentSignature();
-    if (signature == _lastContentSignature) return;
+    if (!force && signature == _lastContentSignature) return;
     _lastContentSignature = signature;
 
     try {
@@ -266,6 +273,25 @@ class AndroidHomeWidgetService implements HomeWidgetService {
     } catch (e) {
       debugPrint('Karrito widget initial deep link check skipped: $e');
       return null;
+    }
+  }
+
+  @override
+  Future<List<String>> consumePendingWidgetToggles() async {
+    if (!_isAndroid) return const <String>[];
+    try {
+      final rawIds = await _channel.invokeListMethod<String>(
+        'consumePendingWidgetToggles',
+      );
+      if (rawIds == null || rawIds.isEmpty) return const <String>[];
+      return rawIds
+          .map((id) => id.trim())
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList(growable: false);
+    } catch (e) {
+      debugPrint('Karrito widget pending toggles read skipped: $e');
+      return const <String>[];
     }
   }
 

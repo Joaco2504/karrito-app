@@ -13,6 +13,12 @@ import android.widget.RemoteViews
 class KarritoListWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH = "com.karrito.app.widget.ACTION_REFRESH_LIST"
+        const val ACTION_WIDGET_ITEM_CLICK = "com.karrito.app.widget.ACTION_WIDGET_ITEM_CLICK"
+        const val EXTRA_CLICK_MODE = "com.karrito.app.widget.EXTRA_CLICK_MODE"
+        const val EXTRA_LIST_ID = "com.karrito.app.widget.EXTRA_LIST_ID"
+        const val EXTRA_ITEM_ID = "com.karrito.app.widget.EXTRA_ITEM_ID"
+        const val MODE_TOGGLE = "toggle"
+        const val MODE_OPEN = "open"
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -37,6 +43,22 @@ class KarritoListWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun buildOpenMainActivityIntent(context: Context, listId: String): Intent {
+            return Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                putExtra(
+                    MainActivity.EXTRA_WIDGET_DEEP_LINK_URI,
+                    buildOpenListUri(listId).toString(),
+                )
+                putExtra(MainActivity.EXTRA_WIDGET_LIST_ID, listId)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            }
+        }
+
         private fun immutablePendingIntentFlags(): Int {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -55,19 +77,10 @@ class KarritoListWidgetProvider : AppWidgetProvider() {
                 R.id.widget_pending_count,
                 context.getString(R.string.widget_all_done_badge),
             )
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                data = buildOpenListUri("")
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                )
-            }
             val openPending = PendingIntent.getActivity(
                 context,
                 2500 + appWidgetId,
-                openIntent,
+                buildOpenMainActivityIntent(context, ""),
                 immutablePendingIntentFlags(),
             )
             views.setOnClickPendingIntent(R.id.widget_header, openPending)
@@ -108,20 +121,11 @@ class KarritoListWidgetProvider : AppWidgetProvider() {
                 )
                 views.setOnClickPendingIntent(R.id.widget_refresh_button, refreshPendingIntent)
 
-                // Header and empty view open Karrito on the active list.
-                val openListIntent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    data = buildOpenListUri(snapshot.listId)
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                    )
-                }
+                // Header and empty view open Karrito on the active list via extras (no raw karrito:// route push).
                 val openListPendingIntent = PendingIntent.getActivity(
                     context,
                     2000 + appWidgetId,
-                    openListIntent,
+                    buildOpenMainActivityIntent(context, snapshot.listId),
                     immutableFlags,
                 )
                 views.setOnClickPendingIntent(R.id.widget_header, openListPendingIntent)
@@ -136,22 +140,19 @@ class KarritoListWidgetProvider : AppWidgetProvider() {
                 views.setRemoteAdapter(R.id.widget_items_list, serviceIntent)
                 views.setEmptyView(R.id.widget_items_list, R.id.widget_empty_view)
 
-                // PendingIntent template for clicking any row in the scrollable ListView.
-                // Explicit component + FLAG_MUTABLE on API 31+ is required for fillInIntent.
-                val templateIntent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                    )
+                // Explicit broadcast PendingIntent template for ListView rows:
+                // - Checkbox circle sends mode="toggle" -> checks off in place without opening the app.
+                // - Row text/body sends mode="open" -> opens MainActivity safely on the active list.
+                val templateIntent = Intent(context, KarritoListWidgetProvider::class.java).apply {
+                    action = ACTION_WIDGET_ITEM_CLICK
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 }
                 val templateFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 } else {
                     PendingIntent.FLAG_UPDATE_CURRENT
                 }
-                val templatePendingIntent = PendingIntent.getActivity(
+                val templatePendingIntent = PendingIntent.getBroadcast(
                     context,
                     3000 + appWidgetId,
                     templateIntent,
@@ -195,11 +196,31 @@ class KarritoListWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
             super.onReceive(context, intent)
-            if (intent.action == ACTION_REFRESH) {
-                updateAllWidgets(context)
+            when (intent.action) {
+                ACTION_REFRESH -> updateAllWidgets(context)
+                ACTION_WIDGET_ITEM_CLICK -> handleWidgetItemClick(context, intent)
             }
         } catch (_: Throwable) {
             // Never propagate uncaught broadcast exceptions to the launcher.
         }
+    }
+
+    private fun handleWidgetItemClick(context: Context, intent: Intent) {
+        val mode = intent.getStringExtra(EXTRA_CLICK_MODE)?.trim() ?: MODE_OPEN
+        val listId = intent.getStringExtra(EXTRA_LIST_ID)?.trim().orEmpty()
+        val itemId = intent.getStringExtra(EXTRA_ITEM_ID)?.trim().orEmpty()
+
+        if (mode == MODE_TOGGLE && itemId.isNotEmpty()) {
+            KarritoWidgetStore.markItemCheckedInSnapshotAndQueue(
+                context = context,
+                listId = listId,
+                itemId = itemId,
+            )
+            updateAllWidgets(context)
+            return
+        }
+
+        val launchIntent = buildOpenMainActivityIntent(context, listId)
+        context.applicationContext.startActivity(launchIntent)
     }
 }

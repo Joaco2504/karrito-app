@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
 
@@ -33,8 +32,11 @@ class KarritoQuickAddWidgetProvider : AppWidgetProvider() {
             requestCode: Int,
         ): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                data = Uri.parse("karrito://quick-add?mode=$mode")
+                action = Intent.ACTION_MAIN
+                putExtra(
+                    MainActivity.EXTRA_WIDGET_DEEP_LINK_URI,
+                    "karrito://quick-add?mode=$mode",
+                )
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

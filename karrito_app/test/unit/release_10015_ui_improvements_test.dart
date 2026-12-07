@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:karrito_app/core/constants/app_strings.dart';
@@ -12,10 +13,13 @@ import 'package:karrito_app/data/local/app_database.dart';
 import 'package:karrito_app/data/models/procesar_lista_response.dart';
 import 'package:karrito_app/data/services/ads_cascade_service.dart';
 import 'package:karrito_app/data/services/ai_classifier_service.dart';
+import 'package:karrito_app/data/services/app_update_service.dart';
 import 'package:karrito_app/data/services/home_widget_service.dart';
 import 'package:karrito_app/data/services/push_notification_service.dart';
 import 'package:karrito_app/data/services/sound_service.dart';
 import 'package:karrito_app/data/services/sync_service.dart';
+import 'package:karrito_app/data/services/wakelock_service.dart';
+import 'package:karrito_app/main.dart';
 import 'package:karrito_app/providers/core_providers.dart';
 import 'package:karrito_app/ui/screens/settings_screen.dart';
 import 'package:karrito_app/ui/screens/shopping_list_screen.dart';
@@ -80,8 +84,12 @@ class _StubAdsService implements AdsCascadeService {
 }
 
 class _NoopSyncService implements SyncService {
+  int syncAllCalls = 0;
+
   @override
-  Future<void> syncAll() async {}
+  Future<void> syncAll() async {
+    syncAllCalls++;
+  }
 
   @override
   Future<void> refreshAccountPlanAndConfig() async {}
@@ -170,19 +178,50 @@ class _RecordingPushService implements PushNotificationService {
 
 class _RecordingHomeWidgetService implements HomeWidgetService {
   final List<KarritoWidgetSnapshot> syncedSnapshots = <KarritoWidgetSnapshot>[];
+  final List<bool> syncedForceFlags = <bool>[];
+  final List<String> pendingToggles = <String>[];
 
   @override
-  Future<void> syncActiveListSnapshot(KarritoWidgetSnapshot snapshot) async {
+  Future<void> syncActiveListSnapshot(
+    KarritoWidgetSnapshot snapshot, {
+    bool force = false,
+  }) async {
     syncedSnapshots.add(snapshot);
+    syncedForceFlags.add(force);
   }
 
   @override
   Future<KarritoWidgetLaunchAction?> consumeInitialDeepLink() async => null;
 
   @override
+  Future<List<String>> consumePendingWidgetToggles() async {
+    if (pendingToggles.isEmpty) return const <String>[];
+    final drained = List<String>.from(pendingToggles);
+    pendingToggles.clear();
+    return drained;
+  }
+
+  @override
   void setOnDeepLinkListener(
     void Function(KarritoWidgetLaunchAction action)? listener,
   ) {}
+}
+
+class _NoopWakelockService implements WakelockService {
+  @override
+  Future<void> setEnabled(bool enabled) async {}
+}
+
+class _NoopAppUpdateService implements AppUpdateService {
+  @override
+  Future<AppUpdateAvailabilityInfo> checkForUpdateSafely() async =>
+      const AppUpdateAvailabilityInfo.none();
+
+  @override
+  Future<bool> startUpdateOrOpenStore({
+    required bool immediateAllowed,
+    required bool flexibleAllowed,
+  }) async => false;
 }
 
 ShoppingItemEntity _makeItem({
@@ -627,4 +666,323 @@ void main() {
       },
     );
   });
+
+  group(
+    '3. Safe karrito:// deep-link routing & direct Android widget toggle sync (1.0.0+15)',
+    () {
+      testWidgets(
+        'KarritoApp handles karrito://list?... via pushRouteInformation, pushNamed, and onUnknownRoute without _TypeError',
+        (tester) async {
+          final db = AppDatabase(NativeDatabase.memory());
+          final sync = _NoopSyncService();
+          final widgetSvc = _RecordingHomeWidgetService();
+          addTearDown(db.close);
+
+          await db.select(db.localLists).get();
+          final now = DateTime.utc(2026, 12, 7, 13, 30);
+          await db
+              .into(db.localLists)
+              .insert(
+                LocalListsCompanion.insert(
+                  id: 'list-widget-target',
+                  title: 'Ferretería sábado',
+                  createdAt: now,
+                  updatedAt: now,
+                ),
+              );
+          await (db.update(
+            db.localPreferences,
+          )..where((t) => t.id.equals(1))).write(
+            const LocalPreferencesCompanion(onboardingCompleted: Value(true)),
+          );
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                supabaseInitializerProvider.overrideWithValue(
+                  () async => false,
+                ),
+                appDatabaseProvider.overrideWithValue(db),
+                aiClassifierServiceProvider.overrideWithValue(
+                  _StubAiClassifier(),
+                ),
+                adsCascadeServiceProvider.overrideWithValue(_StubAdsService()),
+                syncServiceProvider.overrideWithValue(sync),
+                soundFeedbackServiceProvider.overrideWithValue(
+                  _CountingSoundService(),
+                ),
+                pushNotificationServiceProvider.overrideWithValue(
+                  _RecordingPushService(),
+                ),
+                homeWidgetServiceProvider.overrideWithValue(widgetSvc),
+                wakelockServiceProvider.overrideWithValue(
+                  _NoopWakelockService(),
+                ),
+                appUpdateServiceProvider.overrideWithValue(
+                  _NoopAppUpdateService(),
+                ),
+                isOnlineProvider.overrideWithValue(false),
+              ],
+              child: const KarritoApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final materialApp = tester.widget<MaterialApp>(
+            find.byType(MaterialApp),
+          );
+          expect(materialApp.onGenerateRoute, isNotNull);
+          expect(materialApp.onUnknownRoute, isNotNull);
+
+          // Simulate Android passing a karrito:// URI through didPushRouteInformation.
+          final encoded = const JSONMethodCodec().encodeMethodCall(
+            const MethodCall('pushRouteInformation', <String, dynamic>{
+              'location': 'karrito://list?listId=list-widget-target',
+              'state': null,
+            }),
+          );
+          await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            'flutter/navigation',
+            encoded,
+            (_) {},
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(ShoppingListScreen), findsOneWidget);
+          expect(find.text('Ferretería sábado'), findsOneWidget);
+
+          // Directly verify onUnknownRoute never throws on unknown or karrito:// routes.
+          final unknownRoute = materialApp.onUnknownRoute!(
+            const RouteSettings(name: 'karrito://unknown/path?x=1'),
+          );
+          expect(unknownRoute, isNotNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        },
+      );
+
+      test(
+        'AndroidHomeWidgetService.consumePendingWidgetToggles reads & deduplicates MethodChannel IDs safely',
+        () async {
+          TestWidgetsFlutterBinding.ensureInitialized();
+          const channel = MethodChannel(AndroidHomeWidgetService.channelName);
+          final messenger =
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+          final recordedMethods = <String>[];
+
+          messenger.setMockMethodCallHandler(channel, (call) async {
+            recordedMethods.add(call.method);
+            if (call.method == 'consumePendingWidgetToggles') {
+              return <String>['item-a', ' item-b ', 'item-a', ''];
+            }
+            return true;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+          final service = AndroidHomeWidgetService(isAndroidOverride: true);
+          final ids = await service.consumePendingWidgetToggles();
+          expect(ids, ['item-a', 'item-b']);
+          expect(recordedMethods, contains('consumePendingWidgetToggles'));
+
+          final nonAndroid = AndroidHomeWidgetService(isAndroidOverride: false);
+          expect(await nonAndroid.consumePendingWidgetToggles(), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'syncPendingWidgetToggles applies queued widget check-offs on startup and AppLifecycleState.resumed into Drift, preserves pending_ai, triggers remote sync, and refreshes widget snapshot',
+        (tester) async {
+          final db = AppDatabase(NativeDatabase.memory());
+          final sync = _NoopSyncService();
+          final push = _RecordingPushService();
+          final widgetSvc = _RecordingHomeWidgetService();
+          addTearDown(db.close);
+
+          await db.select(db.localLists).get();
+          final list = (await db.select(db.localLists).get()).first;
+          await (db.update(
+            db.localPreferences,
+          )..where((t) => t.id.equals(1))).write(
+            const LocalPreferencesCompanion(
+              onboardingCompleted: Value(true),
+              remindersEnabled: Value(true),
+            ),
+          );
+
+          final now = DateTime.utc(2026, 12, 7, 13, 35);
+          await db.batch((batch) {
+            batch.insertAll(db.localItems, [
+              ShoppingItemEntity(
+                id: 'w-item-1',
+                listId: list.id,
+                rawText: 'Tomate',
+                cleanName: 'Tomate',
+                quantity: 1,
+                unit: 'kg',
+                storeCategory: 'Supermercado',
+                aisleName: 'Verdulería y Frutería',
+                isChecked: false,
+                position: 0,
+                syncStatus: 'synced',
+                updatedAt: now,
+              ),
+              ShoppingItemEntity(
+                id: 'w-item-2',
+                listId: list.id,
+                rawText: 'Aceite',
+                cleanName: 'Aceite',
+                quantity: 1,
+                unit: 'l',
+                storeCategory: 'Supermercado',
+                aisleName: 'Almacén',
+                isChecked: false,
+                position: 1,
+                syncStatus: 'pending_ai',
+                updatedAt: now,
+              ),
+            ]);
+          });
+
+          // Queue w-item-1 before startup.
+          widgetSvc.pendingToggles.add('w-item-1');
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                supabaseInitializerProvider.overrideWithValue(
+                  () async => false,
+                ),
+                appDatabaseProvider.overrideWithValue(db),
+                aiClassifierServiceProvider.overrideWithValue(
+                  _StubAiClassifier(),
+                ),
+                adsCascadeServiceProvider.overrideWithValue(_StubAdsService()),
+                syncServiceProvider.overrideWithValue(sync),
+                soundFeedbackServiceProvider.overrideWithValue(
+                  _CountingSoundService(),
+                ),
+                pushNotificationServiceProvider.overrideWithValue(push),
+                homeWidgetServiceProvider.overrideWithValue(widgetSvc),
+                wakelockServiceProvider.overrideWithValue(
+                  _NoopWakelockService(),
+                ),
+                appUpdateServiceProvider.overrideWithValue(
+                  _NoopAppUpdateService(),
+                ),
+                isOnlineProvider.overrideWithValue(true),
+              ],
+              child: const KarritoApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          var rows = await db.select(db.localItems).get();
+          var byId = {for (final r in rows) r.id: r};
+          expect(byId['w-item-1']!.isChecked, isTrue);
+          expect(byId['w-item-1']!.syncStatus, 'pending');
+          expect(byId['w-item-2']!.isChecked, isFalse);
+          expect(widgetSvc.pendingToggles, isEmpty);
+          expect(sync.syncAllCalls, greaterThanOrEqualTo(1));
+
+          // Now simulate checking w-item-2 on the Home Screen widget while paused, then resuming app.
+          final syncCallsBeforeResume = sync.syncAllCalls;
+          widgetSvc.pendingToggles.add('w-item-2');
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+
+          rows = await db.select(db.localItems).get();
+          byId = {for (final r in rows) r.id: r};
+          expect(byId['w-item-2']!.isChecked, isTrue);
+          expect(byId['w-item-2']!.syncStatus, 'pending_ai');
+          expect(widgetSvc.pendingToggles, isEmpty);
+          expect(sync.syncAllCalls, greaterThan(syncCallsBeforeResume));
+          expect(widgetSvc.syncedSnapshots.last.pendingCount, 0);
+          expect(widgetSvc.syncedForceFlags, contains(true));
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        },
+      );
+
+      test(
+        'Android native widget sources sanitize karrito:// Intent data and wire broadcast toggle + pending_widget_toggles',
+        () {
+          final mainActivity = File(
+            'android/app/src/main/kotlin/com/karrito/karrito_app/MainActivity.kt',
+          ).readAsStringSync();
+          expect(mainActivity, contains('incomingIntent.data = null'));
+          expect(mainActivity, contains('consumePendingWidgetToggles'));
+          expect(
+            mainActivity.indexOf(
+              'captureAndSanitizeWidgetIntent(intent, dispatchLive = false)',
+            ),
+            lessThan(
+              mainActivity.indexOf('super.onCreate(savedInstanceState)'),
+            ),
+          );
+          expect(
+            mainActivity.indexOf(
+              'captureAndSanitizeWidgetIntent(intent, dispatchLive = true)',
+            ),
+            lessThan(mainActivity.indexOf('super.onNewIntent(intent)')),
+          );
+
+          final provider = File(
+            'android/app/src/main/kotlin/com/karrito/karrito_app/KarritoListWidgetProvider.kt',
+          ).readAsStringSync();
+          expect(provider, contains('ACTION_WIDGET_ITEM_CLICK'));
+          expect(provider, contains('PendingIntent.getBroadcast'));
+          expect(provider, contains('PendingIntent.FLAG_MUTABLE'));
+          expect(provider, contains('markItemCheckedInSnapshotAndQueue'));
+
+          final store = File(
+            'android/app/src/main/kotlin/com/karrito/karrito_app/KarritoWidgetStore.kt',
+          ).readAsStringSync();
+          expect(store, contains('pending_widget_toggles'));
+          expect(store, contains('consumePendingWidgetToggles'));
+
+          final manifest = File(
+            'android/app/src/main/AndroidManifest.xml',
+          ).readAsStringSync();
+          expect(
+            manifest,
+            contains('com.karrito.app.widget.ACTION_WIDGET_ITEM_CLICK'),
+          );
+
+          final itemLayout = File(
+            'android/app/src/main/res/layout/widget_active_list_item.xml',
+          ).readAsStringSync();
+          expect(itemLayout, contains('widget_item_check_target'));
+          expect(itemLayout, contains('widget_item_open_area'));
+          expect(RegExp(r'<View\b').hasMatch(itemLayout), isFalse);
+
+          // Keep version 1.0.0+15 unchanged since it has not been uploaded to Play yet.
+          expect(
+            File('pubspec.yaml').readAsStringSync(),
+            contains('version: 1.0.0+15'),
+          );
+        },
+      );
+    },
+  );
 }

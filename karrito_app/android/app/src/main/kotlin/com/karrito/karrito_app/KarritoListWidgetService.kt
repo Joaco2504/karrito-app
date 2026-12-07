@@ -67,10 +67,26 @@ class KarritoListRemoteViewsFactory(
                 views.setViewVisibility(R.id.widget_item_aisle, View.GONE)
             }
 
-            val fillInIntent = Intent().apply {
-                data = KarritoListWidgetProvider.buildOpenListUri(snapshot.listId)
+            val toggleFillIn = Intent().apply {
+                putExtra(
+                    KarritoListWidgetProvider.EXTRA_CLICK_MODE,
+                    KarritoListWidgetProvider.MODE_TOGGLE,
+                )
+                putExtra(KarritoListWidgetProvider.EXTRA_LIST_ID, snapshot.listId)
+                putExtra(KarritoListWidgetProvider.EXTRA_ITEM_ID, item.id)
             }
-            views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
+            views.setOnClickFillInIntent(R.id.widget_item_check_target, toggleFillIn)
+
+            val openFillIn = Intent().apply {
+                putExtra(
+                    KarritoListWidgetProvider.EXTRA_CLICK_MODE,
+                    KarritoListWidgetProvider.MODE_OPEN,
+                )
+                putExtra(KarritoListWidgetProvider.EXTRA_LIST_ID, snapshot.listId)
+                putExtra(KarritoListWidgetProvider.EXTRA_ITEM_ID, item.id)
+            }
+            views.setOnClickFillInIntent(R.id.widget_item_open_area, openFillIn)
+            views.setOnClickFillInIntent(R.id.widget_item_root, openFillIn)
             views
         } catch (_: Throwable) {
             null

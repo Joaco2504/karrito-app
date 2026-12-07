@@ -12,6 +12,7 @@
     <string name="widget_empty_title">No te quedan productos pendientes</string>
     <string name="widget_empty_cta">Tocá para abrir tu lista en Karrito</string>
     <string name="widget_refresh_cd">Actualizar lista</string>
+    <string name="widget_check_item_cd">Marcar producto como comprado</string>
     <string name="widget_quick_add_placeholder">Agregar un producto…</string>
     <string name="widget_quick_add_logo_cd">Abrir Karrito</string>
     <string name="widget_quick_add_mic_cd">Dictar producto por voz</string>

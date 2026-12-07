@@ -1417,6 +1417,68 @@ class ShoppingRepository {
     });
   }
 
+  /// Aplica en Drift los `itemId` tildados directamente desde el widget nativo
+  /// de pantalla de inicio (`pending_widget_toggles`), marcándolos como
+  /// comprados (`isChecked = true`), preservando `pending_ai` y actualizando el
+  /// `updatedAt` de cada lista afectada. Devuelve la cantidad de ítems
+  /// efectivamente marcados.
+  Future<int> applyPendingWidgetToggles(List<String> itemIds) async {
+    final cleanIds = itemIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    if (cleanIds.isEmpty) return 0;
+
+    final now = DateTime.now();
+    return _db.transaction(() async {
+      final rows = await (_db.select(
+        _db.localItems,
+      )..where((t) => t.id.isIn(cleanIds) & t.isChecked.equals(false))).get();
+      if (rows.isEmpty) return 0;
+
+      final pendingAiIds = <String>[];
+      final regularIds = <String>[];
+      final touchedListIds = <String>{};
+      for (final row in rows) {
+        touchedListIds.add(row.listId);
+        if (row.syncStatus == 'pending_ai') {
+          pendingAiIds.add(row.id);
+        } else {
+          regularIds.add(row.id);
+        }
+      }
+
+      if (regularIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(regularIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(true),
+            updatedAt: Value(now),
+            syncStatus: const Value('pending'),
+          ),
+        );
+      }
+
+      if (pendingAiIds.isNotEmpty) {
+        await (_db.update(
+          _db.localItems,
+        )..where((t) => t.id.isIn(pendingAiIds))).write(
+          LocalItemsCompanion(
+            isChecked: const Value(true),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      for (final listId in touchedListIds) {
+        await _touchList(listId, now);
+      }
+      return rows.length;
+    });
+  }
+
   Future<void> updateItemAndLearn({
     required ShoppingItemEntity original,
     required String cleanName,

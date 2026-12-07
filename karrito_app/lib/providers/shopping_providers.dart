@@ -1029,8 +1029,9 @@ class ShoppingController extends Notifier<ShoppingUiState> {
   }
 
   Future<void> _syncRemindersAndHomeWidgetForActiveList(
-    ShoppingListEntity activeList,
-  ) async {
+    ShoppingListEntity activeList, {
+    bool forceWidgetSync = false,
+  }) async {
     final currentItems = await _repo.getItemsForList(activeList.id);
     final remainingPending = currentItems.where((i) => !i.isChecked).toList();
     final prefs = ref.read(preferencesProvider).value;
@@ -1061,11 +1062,37 @@ class ShoppingController extends Notifier<ShoppingUiState> {
                 items: currentItems,
                 aisleOrderMap: aisleOrderMap,
               ),
+              force: forceWidgetSync,
             ),
       );
     } catch (e) {
       debugPrint('Karrito widget sync after bulk toggle skipped: $e');
     }
+  }
+
+  /// Consume los `itemId` tildados directamente desde el widget de Android
+  /// (`pending_widget_toggles`), los marca como comprados (`isChecked = true`)
+  /// en Drift, dispara la sincronización remota y actualiza recordatorios y
+  /// snapshot del widget.
+  Future<int> syncPendingWidgetToggles() async {
+    final toggledIds = await ref
+        .read(homeWidgetServiceProvider)
+        .consumePendingWidgetToggles();
+    if (toggledIds.isEmpty) return 0;
+
+    final updated = await _repo.applyPendingWidgetToggles(toggledIds);
+    if (updated > 0) {
+      _triggerBackgroundSync();
+    }
+
+    final activeList = ref.read(activeListProvider);
+    if (activeList != null) {
+      await _syncRemindersAndHomeWidgetForActiveList(
+        activeList,
+        forceWidgetSync: true,
+      );
+    }
+    return updated;
   }
 
   /// Marca todos los productos pendientes de [storeCategory] en la lista activa

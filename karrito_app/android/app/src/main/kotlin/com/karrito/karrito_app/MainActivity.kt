@@ -17,26 +17,58 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PERMISSION_PREFS_NAME = "karrito_permission_prefs"
         private const val WIDGETS_CHANNEL_NAME = "com.karrito.app/widgets"
+        const val EXTRA_WIDGET_DEEP_LINK_URI = "com.karrito.app.widget.EXTRA_DEEP_LINK_URI"
+        const val EXTRA_WIDGET_LIST_ID = "com.karrito.app.widget.EXTRA_LIST_ID"
     }
 
     private var widgetsChannel: MethodChannel? = null
     private var pendingDeepLinkUri: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Intercept and strip karrito:// deep links BEFORE FlutterActivity reads
+        // intent.data into getInitialRoute(), preventing unknown-route crashes.
+        captureAndSanitizeWidgetIntent(intent, dispatchLive = false)
         super.onCreate(savedInstanceState)
-        captureWidgetDeepLink(intent, dispatchLive = false)
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
+        // Intercept and strip karrito:// deep links BEFORE FlutterActivity forwards
+        // them to WidgetsBindingObserver.didPushRouteInformation().
+        captureAndSanitizeWidgetIntent(intent, dispatchLive = true)
         setIntent(intent)
-        captureWidgetDeepLink(intent, dispatchLive = true)
+        super.onNewIntent(intent)
     }
 
-    private fun captureWidgetDeepLink(intent: Intent?, dispatchLive: Boolean) {
-        val uri = intent?.data ?: return
-        if (!uri.scheme.equals("karrito", ignoreCase = true)) return
-        val uriString = uri.toString()
+    private fun captureAndSanitizeWidgetIntent(
+        incomingIntent: Intent?,
+        dispatchLive: Boolean,
+    ) {
+        if (incomingIntent == null) return
+
+        val dataUri = incomingIntent.data
+        val isKarritoDataUri =
+            dataUri != null && dataUri.scheme.equals("karrito", ignoreCase = true)
+        val extraUri = incomingIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK_URI)?.trim()
+        val extraListId = incomingIntent.getStringExtra(EXTRA_WIDGET_LIST_ID)?.trim()
+
+        val uriString = when {
+            isKarritoDataUri -> dataUri!!.toString()
+            !extraUri.isNullOrEmpty() -> extraUri
+            extraListId != null -> KarritoListWidgetProvider.buildOpenListUri(extraListId).toString()
+            else -> null
+        }
+
+        if (isKarritoDataUri) {
+            incomingIntent.data = null
+            if (incomingIntent.action == Intent.ACTION_VIEW) {
+                incomingIntent.action = Intent.ACTION_MAIN
+            }
+        }
+        incomingIntent.removeExtra(EXTRA_WIDGET_DEEP_LINK_URI)
+        incomingIntent.removeExtra(EXTRA_WIDGET_LIST_ID)
+
+        if (uriString.isNullOrEmpty()) return
+
         if (dispatchLive && widgetsChannel != null) {
             widgetsChannel?.invokeMethod("onDeepLink", uriString)
         } else {
@@ -83,6 +115,12 @@ class MainActivity : FlutterActivity() {
                         val uri = pendingDeepLinkUri
                         pendingDeepLinkUri = null
                         result.success(uri)
+                    }
+                    "consumePendingWidgetToggles" -> {
+                        val toggledIds = KarritoWidgetStore.consumePendingWidgetToggles(
+                            applicationContext,
+                        )
+                        result.success(toggledIds)
                     }
                     else -> result.notImplemented()
                 }
