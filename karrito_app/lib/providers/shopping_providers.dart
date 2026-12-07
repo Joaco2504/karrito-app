@@ -14,7 +14,9 @@ import '../data/services/ads_cascade_service.dart';
 import '../data/services/ai_classifier_service.dart';
 import '../data/services/auth_service.dart';
 import '../data/services/core_lifecycle_service.dart';
+import '../data/services/home_widget_service.dart';
 import '../data/services/media_capture_service.dart';
+import '../data/services/push_notification_service.dart';
 import '../data/services/share_service.dart';
 import '../data/services/subscription_service.dart';
 import '../data/services/sync_service.dart';
@@ -228,6 +230,24 @@ class CoreAppGateNotifier extends Notifier<CoreAppGateState> {
 final coreAppGateProvider =
     NotifierProvider<CoreAppGateNotifier, CoreAppGateState>(
       CoreAppGateNotifier.new,
+    );
+
+class PendingWidgetActionNotifier extends Notifier<KarritoWidgetLaunchAction?> {
+  @override
+  KarritoWidgetLaunchAction? build() => null;
+
+  void dispatch(KarritoWidgetLaunchAction action) {
+    state = action;
+  }
+
+  void clear() {
+    state = null;
+  }
+}
+
+final pendingWidgetActionProvider =
+    NotifierProvider<PendingWidgetActionNotifier, KarritoWidgetLaunchAction?>(
+      PendingWidgetActionNotifier.new,
     );
 
 final expenseHistoryProvider = StreamProvider<List<ExpenseHistoryEntity>>((
@@ -1015,6 +1035,8 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     required String unit,
     required String storeCategory,
     required String aisleName,
+    String? quantityDisplay,
+    bool updateQuantityDisplay = false,
     String? brand,
     bool updateBrand = false,
     double? price,
@@ -1028,6 +1050,8 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         unit: unit,
         storeCategory: storeCategory,
         aisleName: aisleName,
+        quantityDisplay: quantityDisplay,
+        updateQuantityDisplay: updateQuantityDisplay,
         brand: brand,
         updateBrand: updateBrand,
         price: price,
@@ -1067,6 +1091,9 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         AppStrings.cartExpenseSavedNotice(
           CurrencyFormatter.formatArs(result.totalRecorded),
         ),
+      );
+      unawaited(
+        ref.read(pushNotificationServiceProvider).cancelPendingItemsReminder(),
       );
       return true;
     } on ShoppingActionException catch (e) {
@@ -1669,6 +1696,64 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     await _repo.updatePreferences(vibrationEnabled: enabled);
   }
 
+  /// Sincroniza el recordatorio local de productos pendientes con el estado
+  /// real de la lista activa: programa un aviso a las 4 horas si quedan ítems
+  /// sin marcar y lo cancela automáticamente cuando no queda ninguno o cuando
+  /// el usuario desactiva los recordatorios.
+  Future<void> syncPendingItemsReminder({
+    Duration delay =
+        FirebasePushNotificationService.defaultPendingReminderDelay,
+  }) async {
+    final pushService = ref.read(pushNotificationServiceProvider);
+    final prefs = ref.read(preferencesProvider).value;
+    if (prefs?.remindersEnabled != true) {
+      await pushService.cancelPendingItemsReminder();
+      return;
+    }
+
+    final activeList = ref.read(activeListProvider);
+    final items =
+        ref.read(activeListItemsProvider).value ?? const <ShoppingItemEntity>[];
+    final unchecked = items.where((item) => !item.isChecked).toList();
+    if (activeList == null || unchecked.isEmpty) {
+      await pushService.cancelPendingItemsReminder();
+      return;
+    }
+
+    await pushService.schedulePendingItemsReminder(
+      pendingCount: unchecked.length,
+      listTitle: activeList.title,
+      sampleItemNames: FirebasePushNotificationService.buildSampleItemLabels(
+        unchecked,
+      ),
+      delay: delay,
+    );
+  }
+
+  /// Dispara una notificación local de prueba inmediata con los productos
+  /// pendientes de la lista activa (o un ejemplo si está vacía).
+  Future<bool> sendTestPendingReminder() async {
+    final pushService = ref.read(pushNotificationServiceProvider);
+    final activeList = ref.read(activeListProvider);
+    final items =
+        ref.read(activeListItemsProvider).value ?? const <ShoppingItemEntity>[];
+    final unchecked = items.where((item) => !item.isChecked).toList();
+
+    final sent = await pushService.sendTestPendingReminder(
+      pendingCount: unchecked.length,
+      listTitle: activeList?.title,
+      sampleItemNames: FirebasePushNotificationService.buildSampleItemLabels(
+        unchecked,
+      ),
+    );
+    if (sent) {
+      _emitFeedback(AppStrings.testReminderSentNotice);
+    } else {
+      _emitFeedback(AppStrings.remindersPermissionDeniedError, isError: true);
+    }
+    return sent;
+  }
+
   Future<bool> setRemindersEnabled(bool enabled) async {
     final pushService = ref.read(pushNotificationServiceProvider);
     if (!enabled) {
@@ -1687,6 +1772,20 @@ class ShoppingController extends Notifier<ShoppingUiState> {
 
     await _repo.updatePreferences(remindersEnabled: true);
     _emitFeedback(AppStrings.remindersEnabledNotice);
+    final activeList = ref.read(activeListProvider);
+    final items =
+        ref.read(activeListItemsProvider).value ?? const <ShoppingItemEntity>[];
+    final unchecked = items.where((item) => !item.isChecked).toList();
+    if (activeList != null && unchecked.isNotEmpty) {
+      unawaited(
+        pushService.schedulePendingItemsReminder(
+          pendingCount: unchecked.length,
+          listTitle: activeList.title,
+          sampleItemNames:
+              FirebasePushNotificationService.buildSampleItemLabels(unchecked),
+        ),
+      );
+    }
     return true;
   }
 

@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/store_visuals.dart';
 import '../../data/local/app_database.dart';
 import '../../data/services/ads_cascade_service.dart';
+import '../../data/services/home_widget_service.dart';
 import '../../data/services/media_capture_service.dart';
 import '../../data/services/subscription_service.dart';
 import '../../domain/services/currency_formatter.dart';
@@ -82,6 +83,41 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   final Set<String> _collapsedAisleKeys = <String>{};
   String? _selectedStore;
   bool _showingInterstitial = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pending = ref.read(pendingWidgetActionProvider);
+      if (pending != null) {
+        unawaited(_consumeWidgetAction(pending));
+      }
+    });
+  }
+
+  Future<void> _consumeWidgetAction(KarritoWidgetLaunchAction action) async {
+    if (!mounted) return;
+    ref.read(pendingWidgetActionProvider.notifier).clear();
+
+    switch (action.type) {
+      case KarritoWidgetActionType.openList:
+        if (action.listId != null && action.listId!.isNotEmpty) {
+          ref.read(activeListIdProvider.notifier).select(action.listId!);
+          _searchController.clear();
+          ref.read(activeListSearchQueryProvider.notifier).clear();
+          setState(() {
+            _selectedStore = null;
+          });
+        }
+      case KarritoWidgetActionType.quickAddText:
+        _inputFocusNode.requestFocus();
+      case KarritoWidgetActionType.quickAddVoice:
+        await _handleVoiceDictation();
+      case KarritoWidgetActionType.quickAddCamera:
+        await _handlePhotoScan();
+    }
+  }
 
   bool get _isPro => KarritoPlanTier.isPro(ref.read(effectivePlanTierProvider));
 
@@ -361,6 +397,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       original: item,
       cleanName: result.cleanName,
       quantity: result.quantity,
+      quantityDisplay: result.quantityDisplay,
+      updateQuantityDisplay: true,
       unit: result.unit,
       storeCategory: result.storeCategory,
       aisleName: result.aisleName,
@@ -518,6 +556,21 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         }
       },
     );
+
+    ref.listen<KarritoWidgetLaunchAction?>(pendingWidgetActionProvider, (
+      _,
+      next,
+    ) {
+      if (next != null && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final current = ref.read(pendingWidgetActionProvider);
+          if (current != null) {
+            unawaited(_consumeWidgetAction(current));
+          }
+        });
+      }
+    });
 
     final uiState = ref.watch(shoppingControllerProvider);
     final listsAsync = ref.watch(shoppingListsProvider);

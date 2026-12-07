@@ -5,6 +5,7 @@ import '../../core/config/monetization_config.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/constants/store_hierarchy.dart';
 import '../../domain/services/item_text_parser.dart';
+import '../../domain/services/quantity_fraction_helper.dart';
 import '../../domain/services/recipe_package_normalizer.dart';
 import '../local/app_database.dart';
 import '../models/procesar_lista_response.dart';
@@ -678,8 +679,12 @@ class ShoppingRepository {
     try {
       final response = await _aiClassifier.classifyText(textForAi);
       quotaInfo = response.quota;
-      final normalizedItems = preserveExplicitGrams(
-        response.items,
+      final normalizedItems = preserveExplicitFractions(
+        preserveExplicitGrams(
+          response.items,
+          candidates: candidatesForOffline,
+          rawText: textForAi,
+        ),
         candidates: candidatesForOffline,
         rawText: textForAi,
       );
@@ -996,6 +1001,118 @@ class ShoppingRepository {
     }).toList();
   }
 
+  /// Conserva la representación fraccionaria original escrita por el usuario
+  /// (`1/2`, `1/4`, `3/4`, `1/3`, `2/3`, `1 1/2`, `1 1/4`, `1 3/4`, `2 1/2`,
+  /// etc.) aunque la respuesta de IA solo haya devuelto el número decimal.
+  static List<ProcessedAiItem> preserveExplicitFractions(
+    List<ProcessedAiItem> items, {
+    required List<ParsedCandidate> candidates,
+    required String rawText,
+  }) {
+    if (items.isEmpty) return items;
+
+    final fractionCandidates = candidates
+        .where(
+          (c) =>
+              c.quantityDisplay != null && c.quantityDisplay!.trim().isNotEmpty,
+        )
+        .toList();
+    final remainingMentions = QuantityFractionHelper.extractExplicitFractions(
+      rawText,
+    );
+    if (fractionCandidates.isEmpty && remainingMentions.isEmpty) {
+      return items;
+    }
+
+    final usedCandidateIndices = <int>{};
+
+    bool namesMatch(String aiNormalized, String candidateNormalized) {
+      if (aiNormalized.isEmpty || candidateNormalized.isEmpty) return false;
+      if (aiNormalized == candidateNormalized) return true;
+      final aiKeys = ItemTextParser.lookupKeysForNormalizedName(aiNormalized);
+      final candKeys = ItemTextParser.lookupKeysForNormalizedName(
+        candidateNormalized,
+      );
+      if (aiKeys.any(candKeys.contains)) return true;
+      return aiNormalized.contains(candidateNormalized) ||
+          candidateNormalized.contains(aiNormalized);
+    }
+
+    void consumeMention(double value) {
+      final idx = remainingMentions.indexWhere(
+        (m) => (m.value - value).abs() < 0.02,
+      );
+      if (idx >= 0) {
+        remainingMentions.removeAt(idx);
+      }
+    }
+
+    for (final item in items) {
+      if (item.quantityDisplay != null &&
+          item.quantityDisplay!.trim().isNotEmpty) {
+        consumeMention(item.quantity);
+      }
+    }
+
+    return items.map((item) {
+      if (item.quantityDisplay != null &&
+          item.quantityDisplay!.trim().isNotEmpty) {
+        return item;
+      }
+      if (item.unit == 'g' || item.unit == 'ml') {
+        return item;
+      }
+
+      final aiNormalized = ItemTextParser.normalizeProductName(item.cleanName);
+
+      // 1. Prefer matching candidate by name + equivalent value.
+      for (var i = 0; i < fractionCandidates.length; i++) {
+        if (usedCandidateIndices.contains(i)) continue;
+        final candidate = fractionCandidates[i];
+        if ((candidate.quantity - item.quantity).abs() < 0.02 &&
+            namesMatch(aiNormalized, candidate.normalizedName)) {
+          usedCandidateIndices.add(i);
+          consumeMention(candidate.quantity);
+          return ProcessedAiItem(
+            cleanName: item.cleanName,
+            quantity: candidate.quantity,
+            quantityDisplay: candidate.quantityDisplay,
+            unit: item.unit,
+            storeCategory: item.storeCategory,
+            aisleName: item.aisleName,
+            brand: item.brand,
+            recipeNote: item.recipeNote,
+          );
+        }
+      }
+
+      // 2. Fallback for free-form text (e.g. "1/2 kg de tomate y 1 1/2 l de coca").
+      final mentionIdx = remainingMentions.indexWhere((m) {
+        if ((m.value - item.quantity).abs() >= 0.02) return false;
+        if (m.rawUnit != null && m.rawUnit!.trim().isNotEmpty) {
+          final normUnit = ItemTextParser.normalizeUnit(m.rawUnit);
+          if (normUnit != item.unit) return false;
+        }
+        return true;
+      });
+      if (mentionIdx >= 0) {
+        final matched = remainingMentions.removeAt(mentionIdx);
+        return ProcessedAiItem(
+          cleanName: item.cleanName,
+          quantity: matched.value,
+          quantityDisplay: matched.display,
+          unit: item.unit,
+          storeCategory: item.storeCategory,
+          aisleName: item.aisleName,
+          brand: item.brand,
+          recipeNote: item.recipeNote,
+        );
+      }
+
+      return item;
+    }).toList();
+  }
+
   /// Automatically reprocesses any items stored with `syncStatus == 'pending_ai'`
   /// when connectivity returns. Returns the number of resolved offline items.
   Future<int> reprocessPendingAiItems() async {
@@ -1037,11 +1154,16 @@ class ShoppingRepository {
           final combinedText = chunk.map((r) => r.rawText).join('\n');
           try {
             final response = await _aiClassifier.classifyText(combinedText);
-            final normalizedItems = preserveExplicitGrams(
-              response.items,
-              candidates: chunk
-                  .map((r) => ItemTextParser.parseSingleSegment(r.rawText))
-                  .toList(),
+            final parsedCandidates = chunk
+                .map((r) => ItemTextParser.parseSingleSegment(r.rawText))
+                .toList();
+            final normalizedItems = preserveExplicitFractions(
+              preserveExplicitGrams(
+                response.items,
+                candidates: parsedCandidates,
+                rawText: combinedText,
+              ),
+              candidates: parsedCandidates,
               rawText: combinedText,
             );
             if (normalizedItems.isEmpty) {
@@ -1121,6 +1243,8 @@ class ShoppingRepository {
     required String unit,
     required String storeCategory,
     required String aisleName,
+    String? quantityDisplay,
+    bool updateQuantityDisplay = false,
     String? brand,
     bool updateBrand = false,
     double? price,
@@ -1149,6 +1273,14 @@ class ShoppingRepository {
     final safeUnit = unit.trim().isEmpty
         ? 'u'
         : ItemTextParser.normalizeUnit(unit);
+    final resolvedQuantityDisplay = updateQuantityDisplay
+        ? QuantityFractionHelper.normalizeFractionDisplay(
+            quantityDisplay,
+            expectedQuantity: safeQty,
+          )
+        : ((safeQty - original.quantity).abs() < 1e-6
+              ? original.quantityDisplay
+              : null);
     final now = DateTime.now();
 
     await _db.transaction(() async {
@@ -1161,6 +1293,7 @@ class ShoppingRepository {
               ? Value<String?>(resolvedBrand)
               : const Value.absent(),
           quantity: Value(safeQty),
+          quantityDisplay: Value<String?>(resolvedQuantityDisplay),
           unit: Value(safeUnit),
           storeCategory: Value(normalizedStore),
           aisleName: Value(normalizedAisle),
@@ -1320,6 +1453,7 @@ class ShoppingRepository {
               cleanName: item.cleanName,
               brand: Value<String?>(item.brand),
               quantity: Value(item.quantity),
+              quantityDisplay: Value<String?>(item.quantityDisplay),
               unit: Value(item.unit),
               storeCategory: item.storeCategory,
               aisleName: item.aisleName,
@@ -1682,6 +1816,7 @@ class ShoppingRepository {
             cleanName: resolved.cleanName,
             brand: Value<String?>(resolved.brand),
             quantity: Value(candidate.quantity),
+            quantityDisplay: Value<String?>(candidate.quantityDisplay),
             unit: Value(candidate.unit),
             storeCategory: learned.preferredStore,
             aisleName: learned.preferredAisle,
@@ -1739,6 +1874,7 @@ class ShoppingRepository {
           cleanName: c.cleanName,
           brand: Value<String?>(c.brand),
           quantity: Value(c.quantity),
+          quantityDisplay: Value<String?>(c.quantityDisplay),
           unit: Value(c.unit),
           storeCategory: StoreHierarchy.fallbackStore,
           aisleName: StoreHierarchy.offlinePendingAisle,
@@ -1844,6 +1980,7 @@ class ShoppingRepository {
             cleanName: resolved.cleanName,
             brand: Value<String?>(finalBrand),
             quantity: Value(item.quantity),
+            quantityDisplay: Value<String?>(item.quantityDisplay),
             unit: Value(item.unit),
             storeCategory: store,
             aisleName: aisle,
@@ -2021,6 +2158,7 @@ class ShoppingRepository {
             cleanName: resolved.cleanName,
             brand: Value<String?>(finalBrand),
             quantity: Value(item.quantity),
+            quantityDisplay: Value<String?>(item.quantityDisplay),
             unit: Value(item.unit),
             storeCategory: store,
             aisleName: aisle,

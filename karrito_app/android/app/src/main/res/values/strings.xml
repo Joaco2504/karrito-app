@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Karrito</string>
+    <string name="widget_list_label">Lista activa de Karrito</string>
+    <string name="widget_list_description">Muestra los productos pendientes de tu lista activa con acceso directo.</string>
+    <string name="widget_quick_add_label">Carga rápida de Karrito</string>
+    <string name="widget_quick_add_description">Barra rápida para sumar productos por texto, voz o cámara.</string>
+    <string name="widget_default_list_title">Compra semanal</string>
+    <string name="widget_all_done_badge">Lista al día</string>
+    <string name="widget_pending_one">1 pendiente</string>
+    <string name="widget_pending_many">%1$d pendientes</string>
+    <string name="widget_empty_title">No te quedan productos pendientes</string>
+    <string name="widget_empty_cta">Tocá para abrir tu lista en Karrito</string>
+    <string name="widget_refresh_cd">Actualizar lista</string>
+    <string name="widget_quick_add_placeholder">Agregar un producto…</string>
+    <string name="widget_quick_add_logo_cd">Abrir Karrito</string>
+    <string name="widget_quick_add_mic_cd">Dictar producto por voz</string>
+    <string name="widget_quick_add_camera_cd">Escanear lista con cámara</string>
 </resources>

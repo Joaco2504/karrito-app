@@ -465,7 +465,18 @@ class AppStrings {
   static const String settingsRemindersTitle =
       'Recordatorios de compras pendientes';
   static const String settingsRemindersSubtitle =
-      'Te avisa a las 24 h si te quedaron productos sin tachar en la lista.';
+      'Te avisa a las 4 horas si te quedaron productos sin tachar en la lista.';
+  static const String settingsTestReminderTitle =
+      'Probar recordatorio de compra';
+  static const String settingsTestReminderSubtitle =
+      'Enviá una notificación de prueba ahora para verificar que los avisos llegan a tu teléfono.';
+  static const String settingsTestReminderButton = 'Probar';
+  static const String testReminderSentNotice =
+      'Enviamos una notificación de prueba. Revisá la barra de notificaciones.';
+  static const String testReminderExampleTitle =
+      'Recordatorio de compra (prueba)';
+  static const String testReminderExampleBody =
+      'Ejemplo: te quedan 3 productos sin tachar en "Compra semanal" (1/2 kg Tomate, Leche, Pan).';
   static const String remindersEnabledNotice =
       'Recordatorios de compras pendientes activados.';
   static const String remindersDisabledNotice =
@@ -478,6 +489,28 @@ class AppStrings {
       pendingCount == 1
       ? 'Tenés 1 producto sin tachar en "$listTitle".'
       : 'Tenés $pendingCount productos sin tachar en "$listTitle".';
+  static String reminderNotificationBodyWithItems(
+    int pendingCount,
+    String listTitle,
+    List<String> sampleItems,
+  ) {
+    final cleaned = sampleItems
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .take(3)
+        .toList();
+    if (cleaned.isEmpty) {
+      return reminderNotificationBody(pendingCount, listTitle);
+    }
+    final prefix = pendingCount == 1
+        ? 'Te queda 1 producto en "$listTitle"'
+        : 'Te quedan $pendingCount productos en "$listTitle"';
+    final suffix = pendingCount > cleaned.length ? ' y más.' : '.';
+    return '$prefix: ${cleaned.join(', ')}$suffix';
+  }
+
+  static String switchQuantityFormatChip(String targetLabel, String unit) =>
+      'Pasar a $targetLabel $unit';
   static const String settingsActiveBadge = 'Activo';
   static const String settingsLocalBadge = 'Local';
   static const String settingsNoBackupBadge = 'Sin respaldo';
@@ -573,6 +606,11 @@ class AppStrings {
   }
 
   static const String coreUpdateButton = 'Actualizar en Google Play';
+  static const String appUpdateAvailableTitle =
+      'Hay una versión nueva de Karrito disponible';
+  static const String appUpdateAvailableBody =
+      'Actualizá desde Google Play para sumar las últimas mejoras y correcciones sin perder tus listas.';
+  static const String appUpdateLaterButton = 'Más tarde';
   static const String coreAccountBlockedTitle = 'Tu cuenta está suspendida';
   static const String coreAccountBlockedBody =
       'El acceso a Karrito se encuentra suspendido para esta cuenta. Podés cerrar sesión o escribirnos desde Soporte si creés que es un error.';

@@ -433,7 +433,7 @@ class _ShoppingItemTileState extends State<ShoppingItemTile>
                             child: Text(
                               () {
                                 final qtyLabel =
-                                    '${ShareService.formatQuantity(widget.item.quantity)} ${widget.item.unit}';
+                                    '${ShareService.formatQuantity(widget.item.quantity, quantityDisplay: widget.item.quantityDisplay)} ${widget.item.unit}';
                                 final brand = widget.item.brand?.trim() ?? '';
                                 return brand.isNotEmpty
                                     ? '$qtyLabel · $brand'

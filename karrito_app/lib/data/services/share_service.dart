@@ -2,6 +2,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/constants/store_hierarchy.dart';
+import '../../domain/services/quantity_fraction_helper.dart';
 import '../local/app_database.dart';
 
 class ShareService {
@@ -64,8 +65,12 @@ class ShareService {
         for (final item in aisleItems) {
           final brand = item.brand?.trim() ?? '';
           final brandSuffix = brand.isNotEmpty ? ' · $brand' : '';
+          final qtyText = formatQuantity(
+            item.quantity,
+            quantityDisplay: item.quantityDisplay,
+          );
           buffer.writeln(
-            '- ${formatQuantity(item.quantity)} ${item.unit} ${item.cleanName}$brandSuffix',
+            '- $qtyText ${item.unit} ${item.cleanName}$brandSuffix',
           );
         }
       }
@@ -101,14 +106,10 @@ class ShareService {
     return true;
   }
 
-  static String formatQuantity(double quantity) {
-    if (!quantity.isFinite) return '1';
-    if ((quantity - quantity.roundToDouble()).abs() < 1e-6) {
-      return quantity.round().toString();
-    }
-    return quantity
-        .toStringAsFixed(3)
-        .replaceFirst(RegExp(r'0+$'), '')
-        .replaceFirst(RegExp(r'\.$'), '');
+  static String formatQuantity(double quantity, {String? quantityDisplay}) {
+    return QuantityFractionHelper.formatDisplayQuantity(
+      quantity,
+      quantityDisplay: quantityDisplay,
+    );
   }
 }

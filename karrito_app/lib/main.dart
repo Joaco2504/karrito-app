@@ -12,7 +12,10 @@ import 'core/errors/karrito_error_catalog.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
 import 'data/services/ads_cascade_service.dart';
+import 'data/services/app_update_service.dart';
 import 'data/services/core_lifecycle_service.dart';
+import 'data/services/home_widget_service.dart';
+import 'data/services/push_notification_service.dart';
 import 'data/services/sync_service.dart';
 import 'providers/core_providers.dart';
 import 'providers/shopping_providers.dart';
@@ -90,6 +93,8 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
   RealtimeChannel? _realtimeChannel;
   String? _realtimeListId;
   SyncService? _syncService;
+  HomeWidgetService? _homeWidgetService;
+  bool _updateDialogShown = false;
 
   @override
   void initState() {
@@ -106,6 +111,23 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
   /// renders, isolating every SDK in its own `try / catch` block so no external
   /// service can ever block or crash app startup.
   Future<void> _initializeDeferredServices() async {
+    // 0. Native Android home widget deep links & initial snapshot (offline-safe)
+    unawaited(() async {
+      try {
+        if (!mounted) return;
+        final widgetService = ref.read(homeWidgetServiceProvider);
+        _homeWidgetService = widgetService;
+        widgetService.setOnDeepLinkListener(_handleWidgetDeepLinkAction);
+        final initialAction = await widgetService.consumeInitialDeepLink();
+        if (initialAction != null && mounted) {
+          _handleWidgetDeepLinkAction(initialAction);
+        }
+        _syncHomeWidgetSnapshot();
+      } catch (e) {
+        debugPrint('Karrito deferred home widget init skipped: $e');
+      }
+    }());
+
     // 1. Firebase / FCM + local notifications (independent)
     unawaited(() async {
       try {
@@ -125,6 +147,24 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
         await ref.read(adsCascadeServiceProvider).initializeMobileAdsSafely();
       } catch (e) {
         debugPrint('Karrito deferred MobileAds init skipped: $e');
+      }
+    }());
+
+    // 2.5. Google Play In-App Update check (independent, silent offline/no-GMS)
+    unawaited(() async {
+      try {
+        if (!mounted) return;
+        final updateInfo = await ref
+            .read(appUpdateServiceProvider)
+            .checkForUpdateSafely();
+        if (!mounted || !updateInfo.updateAvailable || _updateDialogShown) {
+          return;
+        }
+        if (ref.read(coreAppGateProvider).isBlocked) return;
+        _updateDialogShown = true;
+        await _showAppUpdateAvailableDialog(updateInfo);
+      } catch (e) {
+        debugPrint('Karrito deferred app update check skipped: $e');
       }
     }());
 
@@ -166,6 +206,7 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
 
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      _syncHomeWidgetSnapshot();
       final prefs = ref.read(preferencesProvider).value;
       if (prefs?.remindersEnabled != true) {
         unawaited(pushService.cancelPendingItemsReminder());
@@ -176,12 +217,16 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
       final items =
           ref.read(activeListItemsProvider).value ??
           const <ShoppingItemEntity>[];
-      final pendingCount = items.where((item) => !item.isChecked).length;
-      if (activeList != null && pendingCount > 0) {
+      final unchecked = items.where((item) => !item.isChecked).toList();
+      if (activeList != null && unchecked.isNotEmpty) {
         unawaited(
           pushService.schedulePendingItemsReminder(
-            pendingCount: pendingCount,
+            pendingCount: unchecked.length,
             listTitle: activeList.title,
+            sampleItemNames:
+                FirebasePushNotificationService.buildSampleItemLabels(
+                  unchecked,
+                ),
           ),
         );
       } else {
@@ -190,9 +235,38 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     }
   }
 
+  void _handleWidgetDeepLinkAction(KarritoWidgetLaunchAction action) {
+    if (!mounted) return;
+    if (action.type == KarritoWidgetActionType.openList &&
+        action.listId != null) {
+      ref.read(activeListIdProvider.notifier).select(action.listId!);
+    }
+    ref.read(pendingWidgetActionProvider.notifier).dispatch(action);
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+  }
+
+  void _syncHomeWidgetSnapshot() {
+    if (!mounted) return;
+    final activeList = ref.read(activeListProvider);
+    final items =
+        ref.read(activeListItemsProvider).value ?? const <ShoppingItemEntity>[];
+    final aisleOrderMap =
+        ref.read(aisleOrderMapProvider).value ??
+        const <(String, String), int>{};
+    final snapshot = KarritoWidgetSnapshot.fromListAndItems(
+      activeList: activeList,
+      items: items,
+      aisleOrderMap: aisleOrderMap,
+    );
+    unawaited(
+      ref.read(homeWidgetServiceProvider).syncActiveListSnapshot(snapshot),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _homeWidgetService?.setOnDeepLinkListener(null);
     KarritoToast.dismissCurrent();
     final channel = _realtimeChannel;
     final sync = _syncService;
@@ -513,6 +587,59 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
     }
   }
 
+  Future<void> _showAppUpdateAvailableDialog(
+    AppUpdateAvailabilityInfo updateInfo,
+  ) async {
+    final navContext = _navigatorKey.currentContext;
+    if (navContext == null || !mounted) return;
+
+    final startUpdate = await showDialog<bool>(
+      context: navContext,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final karritoColors = theme.extension<KarritoColors>()!;
+        return AlertDialog(
+          key: const ValueKey<String>('app_update_available_dialog'),
+          icon: Icon(
+            Icons.system_update_rounded,
+            size: 28,
+            color: karritoColors.cta,
+          ),
+          title: const Text(AppStrings.appUpdateAvailableTitle),
+          content: Text(
+            AppStrings.appUpdateAvailableBody,
+            style: theme.textTheme.bodyMedium,
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey<String>('app_update_later_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(AppStrings.appUpdateLaterButton),
+            ),
+            FilledButton(
+              key: const ValueKey<String>('app_update_now_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: karritoColors.cta,
+                foregroundColor: karritoColors.onCta,
+              ),
+              child: const Text(AppStrings.coreUpdateButton),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (startUpdate == true && mounted) {
+      await ref
+          .read(appUpdateServiceProvider)
+          .startUpdateOrOpenStore(
+            immediateAllowed: updateInfo.immediateAllowed,
+            flexibleAllowed: updateInfo.flexibleAllowed,
+          );
+    }
+  }
+
   void _syncErrorReporterSession() {
     final account = ref.read(accountStatusProvider);
     final planTier = ref.read(effectivePlanTierProvider);
@@ -590,6 +717,35 @@ class _KarritoAppState extends ConsumerState<KarritoApp>
         isOnline: ref.read(isOnlineProvider),
         activeList: next,
       );
+      _syncHomeWidgetSnapshot();
+      unawaited(
+        ref
+            .read(shoppingControllerProvider.notifier)
+            .syncPendingItemsReminder(),
+      );
+    });
+
+    ref.listen<AsyncValue<List<ShoppingItemEntity>>>(activeListItemsProvider, (
+      _,
+      next,
+    ) {
+      if (next.hasValue) {
+        _syncHomeWidgetSnapshot();
+        unawaited(
+          ref
+              .read(shoppingControllerProvider.notifier)
+              .syncPendingItemsReminder(),
+        );
+      }
+    });
+
+    ref.listen<AsyncValue<Map<(String, String), int>>>(aisleOrderMapProvider, (
+      _,
+      next,
+    ) {
+      if (next.hasValue) {
+        _syncHomeWidgetSnapshot();
+      }
     });
 
     ref.listen<AsyncValue<UserPreferencesEntity>>(preferencesProvider, (

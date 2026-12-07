@@ -42,6 +42,19 @@
 -keep class com.fluttercandies.flutter_image_compress.** { *; }
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
 
+# Keep Google Play In-App Updates & Play Core classes under R8 full mode.
+-keep class com.google.android.play.core.appupdate.** { *; }
+-keep class com.google.android.play.core.install.** { *; }
+-keep class com.google.android.play.core.tasks.** { *; }
+-keep class com.google.android.play.core.common.** { *; }
+-keep class de.ffuf.in_app_update.** { *; }
+
+# Keep Karrito native Android Home Screen widgets & RemoteViewsService.
+-keep class com.karrito.karrito_app.KarritoListWidgetProvider { *; }
+-keep class com.karrito.karrito_app.KarritoListWidgetService { *; }
+-keep class com.karrito.karrito_app.KarritoListWidgetService$* { *; }
+-keep class com.karrito.karrito_app.KarritoQuickAddWidgetProvider { *; }
+
 # Suppress optional compile-only annotation warnings during R8 shrinking.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**

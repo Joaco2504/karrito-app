@@ -141,6 +141,7 @@ interface ParsedShoppingItem {
   clean_name: string;
   brand?: string | null;
   quantity: number;
+  quantity_display?: string | null;
   unit: string;
   store_category: StoreCategory;
   aisle_name: string;
@@ -180,6 +181,12 @@ const ITEM_BASE_PROPERTIES = {
     type: "number",
     description:
       "Cantidad numérica positiva a comprar en el comercio (en modo receta, normalizada a un empaque comercial real argentino). Si no se indica cantidad, usar 1.",
+  },
+  quantity_display: {
+    type: "string",
+    nullable: true,
+    description:
+      "Solo si el usuario escribió una fracción simple o mixta ('1/2', '1/4', '3/4', '1/3', '2/3', '1 1/2', '1 1/4', '1 3/4', '2 1/2'), devolver exactamente esa fracción canónica en cualquier unidad (kg, l, u, paquete, botella, etc.) mientras quantity guarda el valor numérico decimal (0.5, 1.5, etc.). Si escribió decimal o entero, devolver null.",
   },
   unit: {
     type: "string",
@@ -259,8 +266,9 @@ Reglas de ortografía, abreviaturas y normalización (español argentino):
    - "aseite" -> "Aceite" ("aseite d girasol" -> "Aceite de girasol"), "leche descremda" -> "Leche descremada", "yerva" -> "Yerba mate", "torniyo" -> "Tornillos", "ibuprofno" -> "Ibuprofeno" ("ibuprofno 600" -> "Ibuprofeno 600 mg"), "salsa de tomat" -> "Puré de tomate", "sanaoria" -> "Zanahoria", "berengena" -> "Berenjena", "keso" -> "Queso", "sintaisladora" -> "Cinta aisladora".
 3. Interpretá abreviaturas y medidas cotidianas de Argentina con quantity > 0 y unit corta ("unidad", "kg", "g", "litro", "ml", "paquete", "bolsa", "caja", "blíster", "docena", "metro", "lata", "botella"):
    - CONSERVÁ SIEMPRE los gramos ("g") y el número original cuando el usuario los indique en listas comunes (is_recipe=false); NUNCA los conviertas a kilos decimales ("100 grs de jamón" -> quantity: 100, unit: "g", "Jamón"; "200 g de queso" -> quantity: 200, unit: "g", "Queso"; "500 gr de carne picada" -> quantity: 500, unit: "g", "Carne picada"). Lo mismo aplica para mililitros ("500 ml de crema" -> quantity: 500, unit: "ml"). Usá "kg" solo cuando el usuario escriba kilos o fracciones de kilo.
-   - "1/2k papa" -> 0.5 kg "Papa"; "2k d papa" -> 2 kg "Papa"; "1/2 de nalga para milanesa" -> 0.5 kg "Milanesas de nalga".
-   - "2 doc d huevos" -> 2 docena "Huevos" (o 24 unidad); "1/4 queso cremoso" / "1/4 keso cremoso" -> 0.25 kg "Queso cremoso".
+   - CONSERVÁ SIEMPRE las fracciones escritas por el usuario en quantity_display ("1/2", "1/4", "3/4", "1/3", "2/3", "1 1/2", "1 1/4", "1 3/4", "2 1/2") mientras quantity guarda el decimal exacto (0.5, 0.25, 0.75, 0.333, 0.667, 1.5, 1.25, 1.75, 2.5) en cualquier unidad (kg, l, u, paquete, botella, docena) y producto (verduras, carnes, fiambres, gaseosas, aceites, líquidos). Ejemplos: "1/2 kg de tomate" -> quantity: 0.5, quantity_display: "1/2", unit: "kg", "Tomate"; "1 1/2 l de Coca-Cola" -> quantity: 1.5, quantity_display: "1 1/2", unit: "litro", "Gaseosa", brand: "Coca-Cola".
+   - "1/2k papa" -> quantity: 0.5, quantity_display: "1/2", unit: "kg", "Papa"; "2k d papa" -> 2 kg "Papa"; "1/2 de nalga para milanesa" -> quantity: 0.5, quantity_display: "1/2", unit: "kg", "Milanesas de nalga".
+   - "2 doc d huevos" -> 2 docena "Huevos" (o 24 unidad); "1/4 queso cremoso" / "1/4 keso cremoso" -> quantity: 0.25, quantity_display: "1/4", unit: "kg", "Queso cremoso".
    - "2 cocas 2.25" -> 2 botella "Coca-Cola 2,25 L"; "pilas triple a" -> 1 paquete "Pilas AAA"; "rollo d cocina" -> 1 paquete "Rollo de cocina".
    - "alimento p/ perro" -> 1 bolsa "Alimento balanceado para perro"; "alimento p/ gato" -> 1 bolsa "Alimento balanceado para gato".
    - Si no se indica cantidad, usar quantity: 1.
@@ -475,6 +483,108 @@ function stripRedundantBrandFromName(cleanName: string, brand: string): string {
   return residual[0].toUpperCase() + residual.slice(1);
 }
 
+function normalizeFractionDisplay(
+  raw: unknown,
+  expectedQty: number,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const normalized = raw
+    .replace(/(\d)½/g, "$1 1/2")
+    .replace(/(\d)¼/g, "$1 1/4")
+    .replace(/(\d)¾/g, "$1 3/4")
+    .replace(/½/g, "1/2")
+    .replace(/¼/g, "1/4")
+    .replace(/¾/g, "3/4")
+    .replace(/⅓/g, "1/3")
+    .replace(/⅔/g, "2/3")
+    .trim()
+    .replace(/\s+/g, " ");
+  if (!normalized) return null;
+
+  const mixed = /^(\d+)\s+(?:y\s+)?(\d+)\s*\/\s*(\d+)$/i.exec(normalized);
+  if (mixed) {
+    const whole = Number.parseInt(mixed[1], 10);
+    const num = Number.parseInt(mixed[2], 10);
+    const den = Number.parseInt(mixed[3], 10);
+    if (whole > 0 && num > 0 && den > 1 && den <= 16 && num < den) {
+      const value = whole + num / den;
+      if (Math.abs(value - expectedQty) <= 0.02) {
+        return `${whole} ${num}/${den}`;
+      }
+    }
+    return null;
+  }
+
+  const simple = /^(\d+)\s*\/\s*(\d+)$/.exec(normalized);
+  if (simple) {
+    const num = Number.parseInt(simple[1], 10);
+    const den = Number.parseInt(simple[2], 10);
+    if (num > 0 && den > 1 && den <= 16) {
+      const value = num / den;
+      if (Math.abs(value - expectedQty) <= 0.02) {
+        return `${num}/${den}`;
+      }
+    }
+  }
+  return null;
+}
+
+function preserveExplicitFractionsInItems(
+  items: ParsedShoppingItem[],
+  rawText: string,
+): ParsedShoppingItem[] {
+  if (!rawText || items.length === 0) return items;
+  const normalizedRaw = rawText
+    .replace(/(\d)½/g, "$1 1/2")
+    .replace(/(\d)¼/g, "$1 1/4")
+    .replace(/(\d)¾/g, "$1 3/4")
+    .replace(/½/g, "1/2")
+    .replace(/¼/g, "1/4")
+    .replace(/¾/g, "3/4")
+    .replace(/⅓/g, "1/3")
+    .replace(/⅔/g, "2/3");
+
+  const mentions: Array<{ value: number; display: string }> = [];
+  const regex = /(?:^|[^\d/])(?:(\d+)\s+(?:y\s+)?)?(\d+)\s*\/\s*(\d+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(normalizedRaw)) !== null) {
+    const whole = match[1] ? Number.parseInt(match[1], 10) : 0;
+    const num = Number.parseInt(match[2], 10);
+    const den = Number.parseInt(match[3], 10);
+    if (num > 0 && den > 1 && den <= 16 && (whole === 0 || num < den)) {
+      const value = whole + num / den;
+      const display = whole > 0 ? `${whole} ${num}/${den}` : `${num}/${den}`;
+      mentions.push({ value, display });
+    }
+  }
+  if (mentions.length === 0) return items;
+
+  const consume = (qty: number): { value: number; display: string } | null => {
+    const idx = mentions.findIndex((m) => Math.abs(m.value - qty) < 0.02);
+    if (idx < 0) return null;
+    return mentions.splice(idx, 1)[0];
+  };
+
+  for (const item of items) {
+    if (item.quantity_display) {
+      consume(item.quantity);
+    }
+  }
+
+  return items.map((item) => {
+    if (item.quantity_display) return item;
+    const unitLower = item.unit.toLowerCase();
+    if (unitLower === "g" || unitLower === "ml") return item;
+    const matched = consume(item.quantity);
+    if (!matched) return item;
+    return {
+      ...item,
+      quantity: matched.value,
+      quantity_display: matched.display,
+    };
+  });
+}
+
 function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
   if (!Array.isArray(rawItems)) return [];
 
@@ -528,6 +638,11 @@ function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
       ? stripRedundantBrandFromName(rawName, effectiveBrand)
       : rawName;
 
+    const quantityDisplay = normalizeFractionDisplay(
+      obj.quantity_display,
+      quantity,
+    );
+
     const rawNote = typeof obj.recipe_note === "string"
       ? obj.recipe_note.trim().slice(0, 120)
       : "";
@@ -537,6 +652,7 @@ function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
       clean_name: cleanName,
       ...(effectiveBrand ? { brand: effectiveBrand } : { brand: null }),
       quantity,
+      quantity_display: quantityDisplay,
       unit,
       store_category: matchedStore,
       aisle_name: aisleName,
@@ -1116,7 +1232,10 @@ Deno.serve(async (req: Request) => {
     const parsed = JSON.parse(rawText) as { items?: unknown };
     const sanitizedItems = sanitizeItems(parsed?.items);
     items = !isRecipe && text
-      ? preserveExplicitGramsInItems(sanitizedItems, text)
+      ? preserveExplicitFractionsInItems(
+        preserveExplicitGramsInItems(sanitizedItems, text),
+        text,
+      )
       : sanitizedItems;
   } catch (err) {
     console.error("Gemini processing error:", err);

@@ -1213,6 +1213,7 @@ class SupabaseSyncService implements SyncService {
             cleanName: item.cleanName,
             brand: Value(item.brand),
             quantity: Value(item.quantity),
+            quantityDisplay: Value(item.quantityDisplay),
             unit: Value(item.unit),
             storeCategory: item.storeCategory,
             aisleName: item.aisleName,
@@ -1309,6 +1310,11 @@ class SupabaseSyncService implements SyncService {
         final resolvedBrand = hasRemoteBrand
             ? _cleanOptionalBrand(row['brand'])
             : local?.brand;
+        final remoteQty = _parseDouble(row['quantity'], fallback: 1.0);
+        final resolvedQtyDisplay =
+            (local != null && (remoteQty - local.quantity).abs() < 1e-6)
+            ? local.quantityDisplay
+            : null;
         await _db
             .into(_db.localItems)
             .insertOnConflictUpdate(
@@ -1319,7 +1325,8 @@ class SupabaseSyncService implements SyncService {
                     .toString(),
                 cleanName: (row['clean_name'] ?? 'Producto').toString(),
                 brand: Value<String?>(resolvedBrand),
-                quantity: Value(_parseDouble(row['quantity'], fallback: 1.0)),
+                quantity: Value(remoteQty),
+                quantityDisplay: Value<String?>(resolvedQtyDisplay),
                 unit: Value((row['unit'] ?? 'u').toString()),
                 storeCategory: store,
                 aisleName: aisle,
@@ -1657,6 +1664,11 @@ class SupabaseSyncService implements SyncService {
       final resolvedBrand = hasRemoteBrand
           ? _cleanOptionalBrand(record['brand'])
           : existing?.brand;
+      final remoteQty = _parseDouble(record['quantity'], fallback: 1.0);
+      final resolvedQtyDisplay =
+          (existing != null && (remoteQty - existing.quantity).abs() < 1e-6)
+          ? existing.quantityDisplay
+          : null;
 
       await _db
           .into(_db.localItems)
@@ -1668,7 +1680,8 @@ class SupabaseSyncService implements SyncService {
                   .toString(),
               cleanName: (record['clean_name'] ?? 'Producto').toString(),
               brand: Value<String?>(resolvedBrand),
-              quantity: Value(_parseDouble(record['quantity'], fallback: 1.0)),
+              quantity: Value(remoteQty),
+              quantityDisplay: Value<String?>(resolvedQtyDisplay),
               unit: Value((record['unit'] ?? 'u').toString()),
               storeCategory: store,
               aisleName: aisle,

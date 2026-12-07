@@ -1,5 +1,6 @@
 import '../../core/constants/store_hierarchy.dart';
 import '../../domain/services/item_text_parser.dart';
+import '../../domain/services/quantity_fraction_helper.dart';
 
 class ProcessedAiItem {
   const ProcessedAiItem({
@@ -8,12 +9,14 @@ class ProcessedAiItem {
     required this.unit,
     required this.storeCategory,
     required this.aisleName,
+    this.quantityDisplay,
     this.brand,
     this.recipeNote,
   });
 
   final String cleanName;
   final double quantity;
+  final String? quantityDisplay;
   final String unit;
   final String storeCategory;
   final String aisleName;
@@ -52,6 +55,11 @@ class ProcessedAiItem {
         : double.tryParse(rawQty?.toString().replaceAll(',', '.') ?? '') ?? 1.0;
     final quantity = parsedQty > 0 ? parsedQty : 1.0;
 
+    final quantityDisplay = QuantityFractionHelper.normalizeFractionDisplay(
+      json['quantity_display']?.toString(),
+      expectedQuantity: quantity,
+    );
+
     final rawUnit = json['unit']?.toString();
     final unit = ItemTextParser.normalizeUnit(rawUnit);
 
@@ -61,6 +69,7 @@ class ProcessedAiItem {
     return ProcessedAiItem(
       cleanName: cleanName,
       quantity: quantity,
+      quantityDisplay: quantityDisplay,
       unit: unit,
       storeCategory: storeCategory,
       aisleName: aisleName,

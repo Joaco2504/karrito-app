@@ -11,9 +11,11 @@ import '../data/local/app_database.dart';
 import '../data/repositories/shopping_repository.dart';
 import '../data/services/ads_cascade_service.dart';
 import '../data/services/ai_classifier_service.dart';
+import '../data/services/app_update_service.dart';
 import '../data/services/auth_service.dart';
 import '../data/services/core_lifecycle_service.dart';
 import '../data/services/core_platform_service.dart';
+import '../data/services/home_widget_service.dart';
 import '../data/services/media_capture_service.dart';
 import '../data/services/push_notification_service.dart';
 import '../data/services/sound_service.dart';
@@ -112,6 +114,14 @@ final coreLifecycleServiceProvider = Provider<CoreLifecycleService>((ref) {
     client: ref.watch(supabaseClientProvider),
     corePlatform: ref.watch(corePlatformServiceProvider),
   );
+});
+
+final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
+  return PlayStoreAppUpdateService();
+});
+
+final homeWidgetServiceProvider = Provider<HomeWidgetService>((ref) {
+  return AndroidHomeWidgetService();
 });
 
 final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {

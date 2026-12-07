@@ -641,6 +641,17 @@ class $LocalItemsTable extends LocalItems
     requiredDuringInsert: false,
     defaultValue: const Constant(1.0),
   );
+  static const VerificationMeta _quantityDisplayMeta = const VerificationMeta(
+    'quantityDisplay',
+  );
+  @override
+  late final GeneratedColumn<String> quantityDisplay = GeneratedColumn<String>(
+    'quantity_display',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _unitMeta = const VerificationMeta('unit');
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
@@ -740,6 +751,7 @@ class $LocalItemsTable extends LocalItems
     cleanName,
     brand,
     quantity,
+    quantityDisplay,
     unit,
     storeCategory,
     aisleName,
@@ -800,6 +812,15 @@ class $LocalItemsTable extends LocalItems
       context.handle(
         _quantityMeta,
         quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    }
+    if (data.containsKey('quantity_display')) {
+      context.handle(
+        _quantityDisplayMeta,
+        quantityDisplay.isAcceptableOrUnknown(
+          data['quantity_display']!,
+          _quantityDisplayMeta,
+        ),
       );
     }
     if (data.containsKey('unit')) {
@@ -892,6 +913,10 @@ class $LocalItemsTable extends LocalItems
         DriftSqlType.double,
         data['${effectivePrefix}quantity'],
       )!,
+      quantityDisplay: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}quantity_display'],
+      ),
       unit: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unit'],
@@ -941,6 +966,7 @@ class ShoppingItemEntity extends DataClass
   final String cleanName;
   final String? brand;
   final double quantity;
+  final String? quantityDisplay;
   final String unit;
   final String storeCategory;
   final String aisleName;
@@ -956,6 +982,7 @@ class ShoppingItemEntity extends DataClass
     required this.cleanName,
     this.brand,
     required this.quantity,
+    this.quantityDisplay,
     required this.unit,
     required this.storeCategory,
     required this.aisleName,
@@ -976,6 +1003,9 @@ class ShoppingItemEntity extends DataClass
       map['brand'] = Variable<String>(brand);
     }
     map['quantity'] = Variable<double>(quantity);
+    if (!nullToAbsent || quantityDisplay != null) {
+      map['quantity_display'] = Variable<String>(quantityDisplay);
+    }
     map['unit'] = Variable<String>(unit);
     map['store_category'] = Variable<String>(storeCategory);
     map['aisle_name'] = Variable<String>(aisleName);
@@ -999,6 +1029,9 @@ class ShoppingItemEntity extends DataClass
           ? const Value.absent()
           : Value(brand),
       quantity: Value(quantity),
+      quantityDisplay: quantityDisplay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quantityDisplay),
       unit: Value(unit),
       storeCategory: Value(storeCategory),
       aisleName: Value(aisleName),
@@ -1024,6 +1057,7 @@ class ShoppingItemEntity extends DataClass
       cleanName: serializer.fromJson<String>(json['cleanName']),
       brand: serializer.fromJson<String?>(json['brand']),
       quantity: serializer.fromJson<double>(json['quantity']),
+      quantityDisplay: serializer.fromJson<String?>(json['quantityDisplay']),
       unit: serializer.fromJson<String>(json['unit']),
       storeCategory: serializer.fromJson<String>(json['storeCategory']),
       aisleName: serializer.fromJson<String>(json['aisleName']),
@@ -1044,6 +1078,7 @@ class ShoppingItemEntity extends DataClass
       'cleanName': serializer.toJson<String>(cleanName),
       'brand': serializer.toJson<String?>(brand),
       'quantity': serializer.toJson<double>(quantity),
+      'quantityDisplay': serializer.toJson<String?>(quantityDisplay),
       'unit': serializer.toJson<String>(unit),
       'storeCategory': serializer.toJson<String>(storeCategory),
       'aisleName': serializer.toJson<String>(aisleName),
@@ -1062,6 +1097,7 @@ class ShoppingItemEntity extends DataClass
     String? cleanName,
     Value<String?> brand = const Value.absent(),
     double? quantity,
+    Value<String?> quantityDisplay = const Value.absent(),
     String? unit,
     String? storeCategory,
     String? aisleName,
@@ -1077,6 +1113,9 @@ class ShoppingItemEntity extends DataClass
     cleanName: cleanName ?? this.cleanName,
     brand: brand.present ? brand.value : this.brand,
     quantity: quantity ?? this.quantity,
+    quantityDisplay: quantityDisplay.present
+        ? quantityDisplay.value
+        : this.quantityDisplay,
     unit: unit ?? this.unit,
     storeCategory: storeCategory ?? this.storeCategory,
     aisleName: aisleName ?? this.aisleName,
@@ -1094,6 +1133,9 @@ class ShoppingItemEntity extends DataClass
       cleanName: data.cleanName.present ? data.cleanName.value : this.cleanName,
       brand: data.brand.present ? data.brand.value : this.brand,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      quantityDisplay: data.quantityDisplay.present
+          ? data.quantityDisplay.value
+          : this.quantityDisplay,
       unit: data.unit.present ? data.unit.value : this.unit,
       storeCategory: data.storeCategory.present
           ? data.storeCategory.value
@@ -1118,6 +1160,7 @@ class ShoppingItemEntity extends DataClass
           ..write('cleanName: $cleanName, ')
           ..write('brand: $brand, ')
           ..write('quantity: $quantity, ')
+          ..write('quantityDisplay: $quantityDisplay, ')
           ..write('unit: $unit, ')
           ..write('storeCategory: $storeCategory, ')
           ..write('aisleName: $aisleName, ')
@@ -1138,6 +1181,7 @@ class ShoppingItemEntity extends DataClass
     cleanName,
     brand,
     quantity,
+    quantityDisplay,
     unit,
     storeCategory,
     aisleName,
@@ -1157,6 +1201,7 @@ class ShoppingItemEntity extends DataClass
           other.cleanName == this.cleanName &&
           other.brand == this.brand &&
           other.quantity == this.quantity &&
+          other.quantityDisplay == this.quantityDisplay &&
           other.unit == this.unit &&
           other.storeCategory == this.storeCategory &&
           other.aisleName == this.aisleName &&
@@ -1174,6 +1219,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
   final Value<String> cleanName;
   final Value<String?> brand;
   final Value<double> quantity;
+  final Value<String?> quantityDisplay;
   final Value<String> unit;
   final Value<String> storeCategory;
   final Value<String> aisleName;
@@ -1190,6 +1236,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     this.cleanName = const Value.absent(),
     this.brand = const Value.absent(),
     this.quantity = const Value.absent(),
+    this.quantityDisplay = const Value.absent(),
     this.unit = const Value.absent(),
     this.storeCategory = const Value.absent(),
     this.aisleName = const Value.absent(),
@@ -1207,6 +1254,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     required String cleanName,
     this.brand = const Value.absent(),
     this.quantity = const Value.absent(),
+    this.quantityDisplay = const Value.absent(),
     this.unit = const Value.absent(),
     required String storeCategory,
     required String aisleName,
@@ -1230,6 +1278,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     Expression<String>? cleanName,
     Expression<String>? brand,
     Expression<double>? quantity,
+    Expression<String>? quantityDisplay,
     Expression<String>? unit,
     Expression<String>? storeCategory,
     Expression<String>? aisleName,
@@ -1247,6 +1296,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
       if (cleanName != null) 'clean_name': cleanName,
       if (brand != null) 'brand': brand,
       if (quantity != null) 'quantity': quantity,
+      if (quantityDisplay != null) 'quantity_display': quantityDisplay,
       if (unit != null) 'unit': unit,
       if (storeCategory != null) 'store_category': storeCategory,
       if (aisleName != null) 'aisle_name': aisleName,
@@ -1266,6 +1316,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     Value<String>? cleanName,
     Value<String?>? brand,
     Value<double>? quantity,
+    Value<String?>? quantityDisplay,
     Value<String>? unit,
     Value<String>? storeCategory,
     Value<String>? aisleName,
@@ -1283,6 +1334,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
       cleanName: cleanName ?? this.cleanName,
       brand: brand ?? this.brand,
       quantity: quantity ?? this.quantity,
+      quantityDisplay: quantityDisplay ?? this.quantityDisplay,
       unit: unit ?? this.unit,
       storeCategory: storeCategory ?? this.storeCategory,
       aisleName: aisleName ?? this.aisleName,
@@ -1315,6 +1367,9 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     }
     if (quantity.present) {
       map['quantity'] = Variable<double>(quantity.value);
+    }
+    if (quantityDisplay.present) {
+      map['quantity_display'] = Variable<String>(quantityDisplay.value);
     }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
@@ -1355,6 +1410,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
           ..write('cleanName: $cleanName, ')
           ..write('brand: $brand, ')
           ..write('quantity: $quantity, ')
+          ..write('quantityDisplay: $quantityDisplay, ')
           ..write('unit: $unit, ')
           ..write('storeCategory: $storeCategory, ')
           ..write('aisleName: $aisleName, ')
@@ -6286,6 +6342,7 @@ typedef $$LocalItemsTableCreateCompanionBuilder =
       required String cleanName,
       Value<String?> brand,
       Value<double> quantity,
+      Value<String?> quantityDisplay,
       Value<String> unit,
       required String storeCategory,
       required String aisleName,
@@ -6304,6 +6361,7 @@ typedef $$LocalItemsTableUpdateCompanionBuilder =
       Value<String> cleanName,
       Value<String?> brand,
       Value<double> quantity,
+      Value<String?> quantityDisplay,
       Value<String> unit,
       Value<String> storeCategory,
       Value<String> aisleName,
@@ -6369,6 +6427,11 @@ class $$LocalItemsTableFilterComposer
 
   ColumnFilters<double> get quantity => $composableBuilder(
     column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get quantityDisplay => $composableBuilder(
+    column: $table.quantityDisplay,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6470,6 +6533,11 @@ class $$LocalItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get quantityDisplay => $composableBuilder(
+    column: $table.quantityDisplay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get unit => $composableBuilder(
     column: $table.unit,
     builder: (column) => ColumnOrderings(column),
@@ -6558,6 +6626,11 @@ class $$LocalItemsTableAnnotationComposer
   GeneratedColumn<double> get quantity =>
       $composableBuilder(column: $table.quantity, builder: (column) => column);
 
+  GeneratedColumn<String> get quantityDisplay => $composableBuilder(
+    column: $table.quantityDisplay,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get unit =>
       $composableBuilder(column: $table.unit, builder: (column) => column);
 
@@ -6644,6 +6717,7 @@ class $$LocalItemsTableTableManager
                 Value<String> cleanName = const Value.absent(),
                 Value<String?> brand = const Value.absent(),
                 Value<double> quantity = const Value.absent(),
+                Value<String?> quantityDisplay = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<String> storeCategory = const Value.absent(),
                 Value<String> aisleName = const Value.absent(),
@@ -6660,6 +6734,7 @@ class $$LocalItemsTableTableManager
                 cleanName: cleanName,
                 brand: brand,
                 quantity: quantity,
+                quantityDisplay: quantityDisplay,
                 unit: unit,
                 storeCategory: storeCategory,
                 aisleName: aisleName,
@@ -6678,6 +6753,7 @@ class $$LocalItemsTableTableManager
                 required String cleanName,
                 Value<String?> brand = const Value.absent(),
                 Value<double> quantity = const Value.absent(),
+                Value<String?> quantityDisplay = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 required String storeCategory,
                 required String aisleName,
@@ -6694,6 +6770,7 @@ class $$LocalItemsTableTableManager
                 cleanName: cleanName,
                 brand: brand,
                 quantity: quantity,
+                quantityDisplay: quantityDisplay,
                 unit: unit,
                 storeCategory: storeCategory,
                 aisleName: aisleName,

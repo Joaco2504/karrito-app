@@ -82,8 +82,16 @@ class _NoopPush implements PushNotificationService {
   Future<void> schedulePendingItemsReminder({
     required int pendingCount,
     required String listTitle,
-    Duration delay = const Duration(hours: 24),
+    List<String> sampleItemNames = const <String>[],
+    Duration delay = const Duration(hours: 4),
   }) async {}
+
+  @override
+  Future<bool> sendTestPendingReminder({
+    required int pendingCount,
+    required String? listTitle,
+    List<String> sampleItemNames = const <String>[],
+  }) async => false;
 
   @override
   Future<void> cancelPendingItemsReminder() async {}

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,6 +16,32 @@ import java.security.MessageDigest
 class MainActivity : FlutterActivity() {
     companion object {
         private const val PERMISSION_PREFS_NAME = "karrito_permission_prefs"
+        private const val WIDGETS_CHANNEL_NAME = "com.karrito.app/widgets"
+    }
+
+    private var widgetsChannel: MethodChannel? = null
+    private var pendingDeepLinkUri: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureWidgetDeepLink(intent, dispatchLive = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureWidgetDeepLink(intent, dispatchLive = true)
+    }
+
+    private fun captureWidgetDeepLink(intent: Intent?, dispatchLive: Boolean) {
+        val uri = intent?.data ?: return
+        if (!uri.scheme.equals("karrito", ignoreCase = true)) return
+        val uriString = uri.toString()
+        if (dispatchLive && widgetsChannel != null) {
+            widgetsChannel?.invokeMethod("onDeepLink", uriString)
+        } else {
+            pendingDeepLinkUri = uriString
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -37,6 +64,30 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        widgetsChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WIDGETS_CHANNEL_NAME,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateWidgetSnapshot" -> {
+                        val snapshotJson = call.argument<String>("snapshotJson") ?: ""
+                        if (snapshotJson.isNotEmpty()) {
+                            KarritoWidgetStore.saveSnapshotJson(applicationContext, snapshotJson)
+                            KarritoWidgetStore.refreshAllWidgets(applicationContext)
+                        }
+                        result.success(true)
+                    }
+                    "consumeInitialDeepLink" -> {
+                        val uri = pendingDeepLinkUri
+                        pendingDeepLinkUri = null
+                        result.success(uri)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     private fun resolveMediaPermission(source: String): Pair<String, String> {

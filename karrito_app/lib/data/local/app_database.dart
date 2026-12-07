@@ -42,6 +42,7 @@ class LocalItems extends Table {
   TextColumn get cleanName => text()();
   TextColumn get brand => text().nullable()();
   RealColumn get quantity => real().withDefault(const Constant(1.0))();
+  TextColumn get quantityDisplay => text().nullable()();
   TextColumn get unit => text().withDefault(const Constant('u'))();
   TextColumn get storeCategory => text()();
   TextColumn get aisleName => text()();
@@ -230,7 +231,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration {
@@ -417,6 +418,13 @@ class AppDatabase extends _$AppDatabase {
               m,
               localLearnedItems,
               localLearnedItems.brand,
+            );
+          }
+          if (from < 13) {
+            await _addColumnIfMissing(
+              m,
+              localItems,
+              localItems.quantityDisplay,
             );
           }
         } catch (e, st) {

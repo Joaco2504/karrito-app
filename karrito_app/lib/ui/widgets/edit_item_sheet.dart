@@ -7,6 +7,7 @@ import '../../core/theme/store_visuals.dart';
 import '../../data/local/app_database.dart';
 import '../../data/services/share_service.dart';
 import '../../domain/services/currency_formatter.dart';
+import '../../domain/services/quantity_fraction_helper.dart';
 import 'karrito_asset_icon.dart';
 import 'karrito_bounce_button.dart';
 import 'karrito_selector_field.dart';
@@ -192,6 +193,7 @@ class EditItemResult {
     required this.unit,
     required this.storeCategory,
     required this.aisleName,
+    this.quantityDisplay,
     this.brand,
     this.price,
     this.updatePrice = false,
@@ -200,6 +202,7 @@ class EditItemResult {
   const EditItemResult.delete()
     : cleanName = '',
       quantity = 0,
+      quantityDisplay = null,
       unit = '',
       storeCategory = '',
       aisleName = '',
@@ -211,6 +214,7 @@ class EditItemResult {
   final bool isDelete;
   final String cleanName;
   final double quantity;
+  final String? quantityDisplay;
   final String unit;
   final String storeCategory;
   final String aisleName;
@@ -256,6 +260,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   late String _selectedUnit;
   late String _selectedStore;
   late String _selectedAisle;
+  String? _quantityDisplay;
   String? _nameError;
 
   @override
@@ -263,8 +268,15 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
     super.initState();
     _nameController = TextEditingController(text: widget.item.cleanName);
     _brandController = TextEditingController(text: widget.item.brand ?? '');
+    _quantityDisplay = QuantityFractionHelper.normalizeFractionDisplay(
+      widget.item.quantityDisplay,
+      expectedQuantity: widget.item.quantity,
+    );
     _qtyController = TextEditingController(
-      text: ShareService.formatQuantity(widget.item.quantity),
+      text: ShareService.formatQuantity(
+        widget.item.quantity,
+        quantityDisplay: _quantityDisplay,
+      ),
     );
     _priceController = TextEditingController(
       text: widget.item.price != null
@@ -452,9 +464,12 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
 
   void _selectUnit(String nextUnit) {
     if (nextUnit == _selectedUnit) return;
-    final currentQty = double.tryParse(
-      _qtyController.text.trim().replaceAll(',', '.'),
+    final parsed = QuantityFractionHelper.parseQuantityInput(
+      _qtyController.text,
     );
+    final currentQty = parsed?.value;
+    var nextQuantityDisplay = _quantityDisplay;
+
     if (currentQty != null && currentQty > 0) {
       final converted = KarritoUnitGroups.convertQuantity(
         quantity: currentQty,
@@ -467,9 +482,39 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
           text: formatted,
           selection: TextSelection.collapsed(offset: formatted.length),
         );
+        // Al pasar de kg -> g, l -> ml o viceversa, limpiamos la fracción
+        // anterior para mostrar el entero o decimal resultante limpio.
+        nextQuantityDisplay = null;
       }
     }
-    setState(() => _selectedUnit = nextUnit);
+    setState(() {
+      _selectedUnit = nextUnit;
+      _quantityDisplay = nextQuantityDisplay;
+    });
+  }
+
+  void _toggleFractionDecimal() {
+    final parsed = QuantityFractionHelper.parseQuantityInput(
+      _qtyController.text,
+    );
+    if (parsed == null) return;
+    final standardFraction = QuantityFractionHelper.standardFractionFor(
+      parsed.value,
+    );
+    if (standardFraction == null) return;
+
+    final currentlyFraction = _quantityDisplay != null;
+    final nextDisplay = currentlyFraction ? null : standardFraction;
+    final nextText =
+        nextDisplay ?? KarritoUnitGroups.formatQuantity(parsed.value);
+
+    _qtyController.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+    );
+    setState(() {
+      _quantityDisplay = nextDisplay;
+    });
   }
 
   List<String> _aisleOptions(String store) {
@@ -484,10 +529,24 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   }
 
   void _stepQuantity(double delta) {
-    final current =
-        double.tryParse(_qtyController.text.replaceAll(',', '.')) ?? 1.0;
+    final parsed = QuantityFractionHelper.parseQuantityInput(
+      _qtyController.text,
+    );
+    final current = parsed?.value ?? 1.0;
     final next = (current + delta).clamp(0.25, 99999.0);
-    _qtyController.text = KarritoUnitGroups.formatQuantity(next);
+    final keepFractionMode = _quantityDisplay != null;
+    final nextFraction = keepFractionMode
+        ? QuantityFractionHelper.standardFractionFor(next)
+        : null;
+    final nextText = nextFraction ?? KarritoUnitGroups.formatQuantity(next);
+
+    _qtyController.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+    );
+    setState(() {
+      _quantityDisplay = nextFraction;
+    });
   }
 
   void _submitSave() {
@@ -499,9 +558,15 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
       return;
     }
 
-    final parsedQty =
-        double.tryParse(_qtyController.text.trim().replaceAll(',', '.')) ?? 1.0;
-    final safeQty = parsedQty > 0 ? parsedQty : 1.0;
+    final parsed = QuantityFractionHelper.parseQuantityInput(
+      _qtyController.text,
+    );
+    final safeQty = (parsed != null && parsed.value > 0) ? parsed.value : 1.0;
+    final resolvedQuantityDisplay =
+        QuantityFractionHelper.normalizeFractionDisplay(
+          parsed?.quantityDisplay ?? _quantityDisplay,
+          expectedQuantity: safeQty,
+        );
     final showBrandField = StoreHierarchy.supportsManualBrandField(
       storeCategory: _selectedStore,
       aisleName: _selectedAisle,
@@ -516,6 +581,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
       EditItemResult.save(
         cleanName: trimmedName,
         quantity: safeQty,
+        quantityDisplay: resolvedQuantityDisplay,
         unit: _selectedUnit,
         storeCategory: _selectedStore,
         aisleName: _selectedAisle,
@@ -728,6 +794,16 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
                                             const TextInputType.numberWithOptions(
                                               decimal: true,
                                             ),
+                                        onChanged: (raw) {
+                                          final parsed =
+                                              QuantityFractionHelper.parseQuantityInput(
+                                                raw,
+                                              );
+                                          setState(() {
+                                            _quantityDisplay =
+                                                parsed?.quantityDisplay;
+                                          });
+                                        },
                                         style: theme.textTheme.bodyLarge
                                             ?.copyWith(
                                               fontSize: 16,
@@ -850,81 +926,138 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      key: const ValueKey<String>('edit_item_quick_units_wrap'),
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final unit in KarritoUnitGroups.quickUnitsFor(
-                          _selectedUnit,
-                        ))
-                          ChoiceChip(
-                            key: ValueKey<String>('quick_unit_chip::$unit'),
-                            avatar: _selectedUnit == unit
-                                ? Icon(
-                                    switch (KarritoUnitGroups.familyFor(unit)) {
-                                      KarritoUnitFamily.weight =>
-                                        Icons.scale_rounded,
-                                      KarritoUnitFamily.volume =>
-                                        Icons.water_drop_outlined,
-                                      KarritoUnitFamily.presentation =>
-                                        Icons.inventory_2_outlined,
-                                    },
-                                    size: 14,
-                                    color: karritoColors.onAccent,
+                    () {
+                      final parsedQty =
+                          QuantityFractionHelper.parseQuantityInput(
+                            _qtyController.text,
+                          );
+                      final standardFraction = parsedQty != null
+                          ? QuantityFractionHelper.standardFractionFor(
+                              parsedQty.value,
+                            )
+                          : null;
+                      final showFractionToggle =
+                          parsedQty != null && standardFraction != null;
+                      final targetLabel = showFractionToggle
+                          ? (_quantityDisplay != null
+                                ? KarritoUnitGroups.formatQuantity(
+                                    parsedQty.value,
                                   )
-                                : null,
+                                : standardFraction)
+                          : '';
+
+                      return Wrap(
+                        key: const ValueKey<String>(
+                          'edit_item_quick_units_wrap',
+                        ),
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (showFractionToggle)
+                            ActionChip(
+                              key: const ValueKey<String>(
+                                'edit_item_fraction_toggle_chip',
+                              ),
+                              avatar: Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 15,
+                                color: karritoColors.onAccentContainer,
+                              ),
+                              label: Text(
+                                AppStrings.switchQuantityFormatChip(
+                                  targetLabel,
+                                  _selectedUnit,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: karritoColors.onAccentContainer,
+                                ),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: karritoColors.accentContainer,
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: karritoColors.accentSoft.withValues(
+                                  alpha: 0.45,
+                                ),
+                                width: 1,
+                              ),
+                              onPressed: _toggleFractionDecimal,
+                            ),
+                          for (final unit in KarritoUnitGroups.quickUnitsFor(
+                            _selectedUnit,
+                          ))
+                            ChoiceChip(
+                              key: ValueKey<String>('quick_unit_chip::$unit'),
+                              avatar: _selectedUnit == unit
+                                  ? Icon(
+                                      switch (KarritoUnitGroups.familyFor(
+                                        unit,
+                                      )) {
+                                        KarritoUnitFamily.weight =>
+                                          Icons.scale_rounded,
+                                        KarritoUnitFamily.volume =>
+                                          Icons.water_drop_outlined,
+                                        KarritoUnitFamily.presentation =>
+                                          Icons.inventory_2_outlined,
+                                      },
+                                      size: 14,
+                                      color: karritoColors.onAccent,
+                                    )
+                                  : null,
+                              label: Text(
+                                unit,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _selectedUnit == unit
+                                      ? karritoColors.onAccent
+                                      : karritoColors.textSecondary,
+                                ),
+                              ),
+                              selected: _selectedUnit == unit,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: karritoColors.fieldSurface,
+                              selectedColor: karritoColors.accent,
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: _selectedUnit == unit
+                                    ? karritoColors.accent
+                                    : karritoColors.border,
+                              ),
+                              onSelected: (_) => _selectUnit(unit),
+                            ),
+                          ActionChip(
+                            key: const ValueKey<String>(
+                              'other_presentation_chip',
+                            ),
+                            avatar: Icon(
+                              Icons.tune_rounded,
+                              size: 14,
+                              color: karritoColors.accentSoft,
+                            ),
                             label: Text(
-                              unit,
+                              AppStrings.otherPresentationChip,
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: _selectedUnit == unit
-                                    ? karritoColors.onAccent
-                                    : karritoColors.textSecondary,
+                                color: karritoColors.accentSoft,
                               ),
                             ),
-                            selected: _selectedUnit == unit,
-                            showCheckmark: false,
                             visualDensity: VisualDensity.compact,
-                            backgroundColor: karritoColors.fieldSurface,
-                            selectedColor: karritoColors.accent,
+                            backgroundColor: Colors.transparent,
                             shape: const StadiumBorder(),
                             side: BorderSide(
-                              color: _selectedUnit == unit
-                                  ? karritoColors.accent
-                                  : karritoColors.border,
+                              color: karritoColors.border,
+                              width: 1,
                             ),
-                            onSelected: (_) => _selectUnit(unit),
+                            onPressed: _openGroupedUnitPicker,
                           ),
-                        ActionChip(
-                          key: const ValueKey<String>(
-                            'other_presentation_chip',
-                          ),
-                          avatar: Icon(
-                            Icons.tune_rounded,
-                            size: 14,
-                            color: karritoColors.accentSoft,
-                          ),
-                          label: Text(
-                            AppStrings.otherPresentationChip,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: karritoColors.accentSoft,
-                            ),
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: Colors.transparent,
-                          shape: const StadiumBorder(),
-                          side: BorderSide(
-                            color: karritoColors.border,
-                            width: 1,
-                          ),
-                          onPressed: _openGroupedUnitPicker,
-                        ),
-                      ],
-                    ),
+                        ],
+                      );
+                    }(),
                     const SizedBox(height: 12),
                     KarritoSelectorField<String>(
                       label: AppStrings.itemStoreLabel,

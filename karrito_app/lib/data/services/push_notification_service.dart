@@ -9,6 +9,8 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/constants/app_strings.dart';
+import '../../domain/services/quantity_fraction_helper.dart';
+import '../local/app_database.dart';
 import 'core_platform_service.dart';
 
 abstract interface class PushNotificationService {
@@ -30,7 +32,13 @@ abstract interface class PushNotificationService {
   Future<void> schedulePendingItemsReminder({
     required int pendingCount,
     required String listTitle,
-    Duration delay = const Duration(hours: 24),
+    List<String> sampleItemNames = const <String>[],
+    Duration delay = const Duration(hours: 4),
+  });
+  Future<bool> sendTestPendingReminder({
+    required int pendingCount,
+    required String? listTitle,
+    List<String> sampleItemNames = const <String>[],
   });
   Future<void> cancelPendingItemsReminder();
   Future<void> dispose();
@@ -53,10 +61,30 @@ class FirebasePushNotificationService implements PushNotificationService {
            localNotifications ?? FlutterLocalNotificationsPlugin();
 
   static const int pendingReminderNotificationId = 5301;
+  static const int testReminderNotificationId = 5302;
+  static const Duration defaultPendingReminderDelay = Duration(hours: 4);
   static const String _reminderChannelId = 'karrito_pending_reminders';
   static const String _reminderChannelName = 'Recordatorios de compras';
   static const String _reminderChannelDescription =
       'Avisos cuando te quedan productos pendientes sin tachar en tu lista.';
+
+  /// Arma una lista corta (hasta 3 productos) con cantidad/fracción y nombre
+  /// para mostrar en las notificaciones locales de recordatorio.
+  static List<String> buildSampleItemLabels(
+    List<ShoppingItemEntity> uncheckedItems,
+  ) {
+    return uncheckedItems.take(3).map((item) {
+      final qty = QuantityFractionHelper.formatDisplayQuantity(
+        item.quantity,
+        quantityDisplay: item.quantityDisplay,
+      );
+      final showQty =
+          item.quantityDisplay != null ||
+          item.quantity != 1 ||
+          item.unit != 'u';
+      return showQty ? '$qty ${item.unit} ${item.cleanName}' : item.cleanName;
+    }).toList();
+  }
 
   final SupabaseClient? _client;
   final CorePlatformService _corePlatform;
@@ -120,6 +148,18 @@ class FirebasePushNotificationService implements PushNotificationService {
       );
       const settings = InitializationSettings(android: androidSettings);
       await _localNotifications.initialize(settings: settings);
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      await androidPlugin?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _reminderChannelId,
+          _reminderChannelName,
+          description: _reminderChannelDescription,
+          importance: Importance.defaultImportance,
+        ),
+      );
       _localNotificationsReady = true;
     } catch (e) {
       debugPrint('Karrito local notifications init skipped: $e');
@@ -154,7 +194,8 @@ class FirebasePushNotificationService implements PushNotificationService {
   Future<void> schedulePendingItemsReminder({
     required int pendingCount,
     required String listTitle,
-    Duration delay = const Duration(hours: 24),
+    List<String> sampleItemNames = const <String>[],
+    Duration delay = defaultPendingReminderDelay,
   }) async {
     if (pendingCount <= 0) {
       await cancelPendingItemsReminder();
@@ -181,7 +222,11 @@ class FirebasePushNotificationService implements PushNotificationService {
       await _localNotifications.zonedSchedule(
         id: pendingReminderNotificationId,
         title: AppStrings.reminderNotificationTitle,
-        body: AppStrings.reminderNotificationBody(pendingCount, listTitle),
+        body: AppStrings.reminderNotificationBodyWithItems(
+          pendingCount,
+          listTitle,
+          sampleItemNames,
+        ),
         scheduledDate: scheduledAt,
         notificationDetails: details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -192,7 +237,56 @@ class FirebasePushNotificationService implements PushNotificationService {
   }
 
   @override
+  Future<bool> sendTestPendingReminder({
+    required int pendingCount,
+    required String? listTitle,
+    List<String> sampleItemNames = const <String>[],
+  }) async {
+    final granted = await requestLocalNotificationPermission();
+    if (!granted) return false;
+    if (!_localNotificationsReady) return false;
+
+    try {
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _reminderChannelId,
+          _reminderChannelName,
+          channelDescription: _reminderChannelDescription,
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+      );
+
+      final hasRealPending =
+          pendingCount > 0 && listTitle != null && listTitle.trim().isNotEmpty;
+      final title = hasRealPending
+          ? AppStrings.reminderNotificationTitle
+          : AppStrings.testReminderExampleTitle;
+      final body = hasRealPending
+          ? AppStrings.reminderNotificationBodyWithItems(
+              pendingCount,
+              listTitle.trim(),
+              sampleItemNames,
+            )
+          : AppStrings.testReminderExampleBody;
+
+      await _localNotifications.show(
+        id: testReminderNotificationId,
+        title: title,
+        body: body,
+        notificationDetails: details,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Karrito test reminder notification skipped: $e');
+      return false;
+    }
+  }
+
+  @override
   Future<void> cancelPendingItemsReminder() async {
+    await _initializeLocalNotificationsSafely();
     if (!_localNotificationsReady) return;
     try {
       await _localNotifications.cancel(id: pendingReminderNotificationId);

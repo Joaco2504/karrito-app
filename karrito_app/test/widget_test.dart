@@ -234,9 +234,19 @@ class _TestPushNotificationService implements PushNotificationService {
   Future<void> schedulePendingItemsReminder({
     required int pendingCount,
     required String listTitle,
-    Duration delay = const Duration(hours: 24),
+    List<String> sampleItemNames = const <String>[],
+    Duration delay = const Duration(hours: 4),
   }) async {
     scheduledCount++;
+  }
+
+  @override
+  Future<bool> sendTestPendingReminder({
+    required int pendingCount,
+    required String? listTitle,
+    List<String> sampleItemNames = const <String>[],
+  }) async {
+    return grantLocalPermission;
   }
 
   @override
@@ -1041,12 +1051,14 @@ void main() {
       )..where((t) => t.id.equals(1))).getSingle();
       expect(updatedPrefs.remindersEnabled, isTrue);
 
-      // Trigger realistic OS background transition -> schedules 24h reminder for pending "Ibuprofeno".
+      // Trigger realistic OS background transition -> schedules 4h reminder for pending "Ibuprofeno".
+      final scheduledBeforePause = push.scheduledCount;
+      expect(scheduledBeforePause, greaterThanOrEqualTo(1));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
-      expect(push.scheduledCount, 1);
+      expect(push.scheduledCount, greaterThan(scheduledBeforePause));
 
       final cancelledBefore = push.cancelledCount;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

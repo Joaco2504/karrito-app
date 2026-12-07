@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'quantity_fraction_helper.dart';
+
 /// Top-level isolate entry point used by [ItemTextParser.parseInputAsync].
 TextParseResult _parseInputIsolateEntry(String input) {
   return ItemTextParser.parseInput(input);
@@ -28,6 +30,7 @@ class ParsedCandidate {
     required this.normalizedName,
     required this.quantity,
     required this.unit,
+    this.quantityDisplay,
     this.brand,
     this.isComplex = false,
   });
@@ -36,6 +39,7 @@ class ParsedCandidate {
   final String cleanName;
   final String normalizedName;
   final double quantity;
+  final String? quantityDisplay;
   final String unit;
   final String? brand;
 
@@ -74,12 +78,27 @@ class ItemTextParser {
     r'^medi[oa]\s+docena(?:\s+de)?\s+(.+)$',
     caseSensitive: false,
   );
+  static const String _unitPatternGroup =
+      r'kg|kgs|kilos?|k|grs?|gramos?|g|lts?|litros?|l|ml|cc|u|un|uds?|unidades?|paquetes?|paq|atados?|cajas?|latas?|botellas?|bot|docenas?|doc|metros?|mts?|m|bl[ií]ster|tiras?';
+
+  static final RegExp _mixedFractionQtyPattern = RegExp(
+    '^(\\d+)\\s+(?:y\\s+)?(\\d+)\\s*/\\s*(\\d+)(?:\\s*($_unitPatternGroup)\\b\\.?)?(?:\\s+de)?\\s+(.+)\$',
+    caseSensitive: false,
+  );
   static final RegExp _fractionQtyPattern = RegExp(
-    r'^(\d+)\s*/\s*(\d+)(?:\s*(kg|kilos?|k|g|grs?|gramos?|l|lts?|litros?|ml|cc|docena|doc|paquetes?|paq)\b\.?)?(?:\s+de)?\s+(.+)$',
+    '^(\\d+)\\s*/\\s*(\\d+)(?:\\s*($_unitPatternGroup)\\b\\.?)?(?:\\s+de)?\\s+(.+)\$',
+    caseSensitive: false,
+  );
+  static final RegExp _trailingMixedFractionPattern = RegExp(
+    '^(.+?)\\s+(\\d+)\\s+(?:y\\s+)?(\\d+)\\s*/\\s*(\\d+)\\s*($_unitPatternGroup)\\b\\.?\$',
+    caseSensitive: false,
+  );
+  static final RegExp _trailingFractionPattern = RegExp(
+    '^(.+?)\\s+(\\d+)\\s*/\\s*(\\d+)\\s*($_unitPatternGroup)\\b\\.?\$',
     caseSensitive: false,
   );
   static final RegExp _numericQtyUnitPattern = RegExp(
-    r'^(\d+(?:[.,]\d+)?)\s*(?:x\s+)?(?:(kg|kgs|kilos?|k|grs?|gramos?|g|lts?|litros?|l|ml|cc|u|un|uds?|unidades?|paquetes?|paq|atados?|cajas?|latas?|botellas?|bot|docenas?|doc|metros?|mts?|m|bl[ií]ster|tiras?)\b\.?)?(?:\s+de)?\s+(.+)$',
+    '^(\\d+(?:[.,]\\d+)?)\\s*(?:x\\s+)?(?:($_unitPatternGroup)\\b\\.?)?(?:\\s+de)?\\s+(.+)\$',
     caseSensitive: false,
   );
   static final RegExp _trailingWeightUnitPattern = RegExp(
@@ -575,19 +594,32 @@ class ItemTextParser {
     bool isComplex = false,
   }) {
     final cleanedRaw = segment.trim();
-    var qty = 1.0;
-    var unit = 'u';
-    var namePart = cleanedRaw;
-
-    final halfKiloMatch = _verbalHalfKilo.firstMatch(cleanedRaw);
-    final quarterKiloMatch = _verbalQuarterKilo.firstMatch(cleanedRaw);
-    final halfDozenMatch = _verbalHalfDozen.firstMatch(cleanedRaw);
-    final fractionMatch = _fractionQtyPattern.firstMatch(cleanedRaw);
-    final numericMatch = _numericQtyUnitPattern.firstMatch(cleanedRaw);
-    final trailingWeightMatch = _trailingWeightUnitPattern.firstMatch(
+    final normalizedRaw = QuantityFractionHelper.normalizeUnicodeFractions(
       cleanedRaw,
     );
-    final trailingMatch = _trailingXQtyPattern.firstMatch(cleanedRaw);
+    var qty = 1.0;
+    String? quantityDisplay;
+    var unit = 'u';
+    var namePart = normalizedRaw;
+
+    final halfKiloMatch = _verbalHalfKilo.firstMatch(normalizedRaw);
+    final quarterKiloMatch = _verbalQuarterKilo.firstMatch(normalizedRaw);
+    final halfDozenMatch = _verbalHalfDozen.firstMatch(normalizedRaw);
+    final mixedFractionMatch = _mixedFractionQtyPattern.firstMatch(
+      normalizedRaw,
+    );
+    final fractionMatch = _fractionQtyPattern.firstMatch(normalizedRaw);
+    final trailingMixedFractionMatch = _trailingMixedFractionPattern.firstMatch(
+      normalizedRaw,
+    );
+    final trailingFractionMatch = _trailingFractionPattern.firstMatch(
+      normalizedRaw,
+    );
+    final numericMatch = _numericQtyUnitPattern.firstMatch(normalizedRaw);
+    final trailingWeightMatch = _trailingWeightUnitPattern.firstMatch(
+      normalizedRaw,
+    );
+    final trailingMatch = _trailingXQtyPattern.firstMatch(normalizedRaw);
 
     if (halfKiloMatch != null) {
       qty = 0.5;
@@ -601,12 +633,54 @@ class ItemTextParser {
       qty = 0.5;
       unit = 'docena';
       namePart = halfDozenMatch.group(1)!.trim();
+    } else if (mixedFractionMatch != null) {
+      final literal =
+          '${mixedFractionMatch.group(1)!} ${mixedFractionMatch.group(2)!}/${mixedFractionMatch.group(3)!}';
+      final parsed = QuantityFractionHelper.parseFractionLiteral(literal);
+      if (parsed != null) {
+        qty = parsed.value;
+        quantityDisplay = parsed.display;
+      } else {
+        final whole = double.tryParse(mixedFractionMatch.group(1)!) ?? 1;
+        final numPart = double.tryParse(mixedFractionMatch.group(2)!) ?? 1;
+        final denPart = double.tryParse(mixedFractionMatch.group(3)!) ?? 1;
+        qty = denPart == 0 ? whole : whole + (numPart / denPart);
+      }
+      unit = normalizeUnit(mixedFractionMatch.group(4));
+      namePart = mixedFractionMatch.group(5)!.trim();
     } else if (fractionMatch != null) {
-      final numPart = double.tryParse(fractionMatch.group(1)!) ?? 1;
-      final denPart = double.tryParse(fractionMatch.group(2)!) ?? 1;
-      qty = denPart == 0 ? 1.0 : numPart / denPart;
+      final literal = '${fractionMatch.group(1)!}/${fractionMatch.group(2)!}';
+      final parsed = QuantityFractionHelper.parseFractionLiteral(literal);
+      if (parsed != null) {
+        qty = parsed.value;
+        quantityDisplay = parsed.display;
+      } else {
+        final numPart = double.tryParse(fractionMatch.group(1)!) ?? 1;
+        final denPart = double.tryParse(fractionMatch.group(2)!) ?? 1;
+        qty = denPart == 0 ? 1.0 : numPart / denPart;
+      }
       unit = normalizeUnit(fractionMatch.group(3));
       namePart = fractionMatch.group(4)!.trim();
+    } else if (trailingMixedFractionMatch != null) {
+      final literal =
+          '${trailingMixedFractionMatch.group(2)!} ${trailingMixedFractionMatch.group(3)!}/${trailingMixedFractionMatch.group(4)!}';
+      final parsed = QuantityFractionHelper.parseFractionLiteral(literal);
+      if (parsed != null) {
+        qty = parsed.value;
+        quantityDisplay = parsed.display;
+      }
+      unit = normalizeUnit(trailingMixedFractionMatch.group(5));
+      namePart = trailingMixedFractionMatch.group(1)!.trim();
+    } else if (trailingFractionMatch != null) {
+      final literal =
+          '${trailingFractionMatch.group(2)!}/${trailingFractionMatch.group(3)!}';
+      final parsed = QuantityFractionHelper.parseFractionLiteral(literal);
+      if (parsed != null) {
+        qty = parsed.value;
+        quantityDisplay = parsed.display;
+      }
+      unit = normalizeUnit(trailingFractionMatch.group(4));
+      namePart = trailingFractionMatch.group(1)!.trim();
     } else if (numericMatch != null) {
       final rawNumber = numericMatch.group(1)!.replaceAll(',', '.');
       qty = double.tryParse(rawNumber) ?? 1.0;
@@ -641,6 +715,7 @@ class ItemTextParser {
       cleanName: formattedName,
       normalizedName: normalizeProductName(formattedName),
       quantity: qty,
+      quantityDisplay: quantityDisplay,
       unit: unit,
       brand: extracted.brand,
       isComplex: isComplex,
