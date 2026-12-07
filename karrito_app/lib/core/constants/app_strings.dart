@@ -81,6 +81,16 @@ class AppStrings {
       'Vas a salir de la lista compartida "$title". Podés volver a entrar después con el código.';
 
   static const String inputHint = 'Agregar un producto…';
+  static const String searchInListHint = 'Buscar en esta lista…';
+  static const String clearSearchTooltip = 'Limpiar búsqueda';
+  static const String clearSearchButton = 'Limpiar búsqueda';
+  static String searchResultsHeader(int count) => count == 1
+      ? '1 coincidencia en esta lista'
+      : '$count coincidencias en esta lista';
+  static String searchNoResultsTitle(String query) =>
+      'No encontramos "$query" en esta lista.';
+  static const String searchNoResultsBody =
+      'Probá con otro nombre o buscá por marca.';
   static const String addItemsButton = 'Agregar';
   static const String pasteClipboardButton = 'Pegar';
   static const String clipboardEmptyNotice =
@@ -200,6 +210,8 @@ class AppStrings {
   static const String editItemTitle = 'Editar producto';
   static const String itemNameLabel = 'Producto';
   static const String itemNameHint = 'Ej: Papa negra';
+  static const String itemBrandLabel = 'Marca (opcional)';
+  static const String itemBrandHint = 'Ej: La Serenísima, Marolio';
   static const String itemQuantityLabel = 'Cantidad';
   static const String itemUnitLabel = 'Unidad';
   static const String itemStoreLabel = 'Comercio';

@@ -139,6 +139,7 @@ const STORE_CATEGORIES = Object.keys(STORE_AISLES) as StoreCategory[];
 
 interface ParsedShoppingItem {
   clean_name: string;
+  brand?: string | null;
   quantity: number;
   unit: string;
   store_category: StoreCategory;
@@ -167,7 +168,13 @@ const ITEM_BASE_PROPERTIES = {
   clean_name: {
     type: "string",
     description:
-      "Nombre limpio del producto en español argentino con mayúscula inicial, sin la cantidad ni el comercio.",
+      "Nombre limpio del producto en español argentino con mayúscula inicial, sin cantidad, sin comercio y sin repetir la marca si fue extraída en el campo brand.",
+  },
+  brand: {
+    type: "string",
+    nullable: true,
+    description:
+      "Marca comercial opcional si el usuario la mencionó explícitamente (ej: 'La Serenísima', 'Matarazzo', 'Playadito'). Devolver null si no indicó marca o si el producto pertenece a 'Verdulería y Frutería', 'Carnicería y Pescadería' o 'Panadería'.",
   },
   quantity: {
     type: "number",
@@ -246,7 +253,9 @@ SEGURIDAD Y AISLAMIENTO DE DATOS (PRIORIDAD ABSOLUTA):
 
 Reglas de ortografía, abreviaturas y normalización (español argentino):
 1. Separá líneas o frases con varios productos en ítems individuales. Ignorá saludos, comentarios o texto no comercial.
-2. Corregí ortografía, letras faltantes, acentos, palabras pegadas y escritura fonética antes de escribir clean_name, usando español argentino con mayúscula inicial y conservando marca o detalle útil si existe:
+2. Corregí ortografía, letras faltantes, acentos, palabras pegadas y escritura fonética antes de escribir clean_name, usando español argentino con mayúscula inicial. Cuando el usuario indique una marca comercial, extraela en el campo brand y dejá clean_name limpio sin repetir la marca:
+   - "leche La Serenísima" -> clean_name: "Leche", brand: "La Serenísima"; "fideos Matarazzo" -> clean_name: "Fideos", brand: "Matarazzo"; "yerba Playadito 1 kg" -> clean_name: "Yerba mate", brand: "Playadito", quantity: 1, unit: "kg".
+   - Para los rubros/pasillos "Verdulería y Frutería", "Carnicería y Pescadería" y "Panadería", devolvé siempre brand: null sin inferir marcas.
    - "aseite" -> "Aceite" ("aseite d girasol" -> "Aceite de girasol"), "leche descremda" -> "Leche descremada", "yerva" -> "Yerba mate", "torniyo" -> "Tornillos", "ibuprofno" -> "Ibuprofeno" ("ibuprofno 600" -> "Ibuprofeno 600 mg"), "salsa de tomat" -> "Puré de tomate", "sanaoria" -> "Zanahoria", "berengena" -> "Berenjena", "keso" -> "Queso", "sintaisladora" -> "Cinta aisladora".
 3. Interpretá abreviaturas y medidas cotidianas de Argentina con quantity > 0 y unit corta ("unidad", "kg", "g", "litro", "ml", "paquete", "bolsa", "caja", "blíster", "docena", "metro", "lata", "botella"):
    - CONSERVÁ SIEMPRE los gramos ("g") y el número original cuando el usuario los indique en listas comunes (is_recipe=false); NUNCA los conviertas a kilos decimales ("100 grs de jamón" -> quantity: 100, unit: "g", "Jamón"; "200 g de queso" -> quantity: 200, unit: "g", "Queso"; "500 gr de carne picada" -> quantity: 500, unit: "g", "Carne picada"). Lo mismo aplica para mililitros ("500 ml de crema" -> quantity: 500, unit: "ml"). Usá "kg" solo cuando el usuario escriba kilos o fracciones de kilo.
@@ -436,6 +445,36 @@ function preserveExplicitGramsInItems(
   });
 }
 
+const FRESH_NO_BRAND_AISLES = new Set<string>([
+  "verduleria y fruteria",
+  "carniceria y pescaderia",
+  "panaderia",
+]);
+
+function isFreshNoBrandCategory(store: StoreCategory, aisle: string): boolean {
+  return normalizeTextKey(store) === "panaderia" ||
+    FRESH_NO_BRAND_AISLES.has(normalizeTextKey(aisle));
+}
+
+function stripRedundantBrandFromName(cleanName: string, brand: string): string {
+  const foldedName = normalizeTextKey(cleanName);
+  const foldedBrand = normalizeTextKey(brand);
+  if (!foldedBrand || foldedName === foldedBrand) return cleanName;
+  const escaped = foldedBrand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(^|\\s)${escaped}(?=\\s|$)`).exec(foldedName);
+  if (!match) return cleanName;
+  const start = match.index + (match[1]?.length ?? 0);
+  const end = start + foldedBrand.length;
+  if (end > cleanName.length) return cleanName;
+  const residual = `${cleanName.slice(0, start)} ${cleanName.slice(end)}`
+    .replace(/\s+/g, " ")
+    .replace(/^(?:de|del|marca)\s+/i, "")
+    .replace(/\s+(?:de|del|marca)$/i, "")
+    .trim();
+  if (!residual) return cleanName;
+  return residual[0].toUpperCase() + residual.slice(1);
+}
+
 function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
   if (!Array.isArray(rawItems)) return [];
 
@@ -477,13 +516,26 @@ function sanitizeItems(rawItems: unknown): ParsedShoppingItem[] {
         : STORE_AISLES[matchedStore][0];
     }
 
+    const rawBrand = typeof obj.brand === "string"
+      ? obj.brand.trim().slice(0, 80)
+      : "";
+    if (rawBrand && hasSensitiveLeak(rawBrand)) continue;
+    const effectiveBrand =
+      rawBrand && !isFreshNoBrandCategory(matchedStore, aisleName)
+        ? rawBrand
+        : null;
+    const cleanName = effectiveBrand
+      ? stripRedundantBrandFromName(rawName, effectiveBrand)
+      : rawName;
+
     const rawNote = typeof obj.recipe_note === "string"
       ? obj.recipe_note.trim().slice(0, 120)
       : "";
     if (rawNote && hasSensitiveLeak(rawNote)) continue;
 
     sanitized.push({
-      clean_name: rawName,
+      clean_name: cleanName,
+      ...(effectiveBrand ? { brand: effectiveBrand } : { brand: null }),
       quantity,
       unit,
       store_category: matchedStore,

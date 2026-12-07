@@ -263,14 +263,17 @@ void main() {
           await tester.pump(const Duration(milliseconds: 40));
         }
 
-        final fieldMultiline = tester.widget<TextField>(find.byType(TextField));
+        final smartFieldFinder = find.byKey(
+          const ValueKey<String>('smart_input_text_field'),
+        );
+        final fieldMultiline = tester.widget<TextField>(smartFieldFinder);
         expect(fieldMultiline.textInputAction, TextInputAction.newline);
         expect(fieldMultiline.keyboardType, TextInputType.multiline);
         expect(fieldMultiline.onSubmitted, isNull);
 
         // Entering 4 lines expands the pill bar height vertically with zero overflow!
         await tester.enterText(
-          find.byType(TextField),
+          smartFieldFinder,
           '100 grs de jamón\n200 g de queso\n500 gr de salame\n1 kg de pan',
         );
         await tester.pump();

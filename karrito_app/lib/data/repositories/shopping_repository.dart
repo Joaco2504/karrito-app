@@ -503,6 +503,13 @@ class ShoppingRepository {
     final displayTitle = (learnedItem.displayName?.trim().isNotEmpty ?? false)
         ? learnedItem.displayName!.trim()
         : ItemTextParser.toSentenceCase(learnedItem.normalizedName);
+    final effectiveBrand =
+        StoreHierarchy.supportsManualBrandField(
+          storeCategory: learnedItem.preferredStore,
+          aisleName: learnedItem.preferredAisle,
+        )
+        ? learnedItem.brand
+        : null;
     final now = DateTime.now();
 
     await _db.transaction(() async {
@@ -515,6 +522,7 @@ class ShoppingRepository {
               listId: listId,
               rawText: displayTitle,
               cleanName: displayTitle,
+              brand: Value<String?>(effectiveBrand),
               quantity: const Value(1.0),
               unit: const Value('u'),
               storeCategory: learnedItem.preferredStore,
@@ -960,6 +968,7 @@ class ShoppingRepository {
             unit: 'g',
             storeCategory: item.storeCategory,
             aisleName: item.aisleName,
+            brand: item.brand,
             recipeNote: item.recipeNote,
           );
         }
@@ -978,6 +987,7 @@ class ShoppingRepository {
           unit: 'g',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: item.recipeNote,
         );
       }
@@ -1111,6 +1121,8 @@ class ShoppingRepository {
     required String unit,
     required String storeCategory,
     required String aisleName,
+    String? brand,
+    bool updateBrand = false,
     double? price,
     bool updatePrice = false,
   }) async {
@@ -1124,6 +1136,15 @@ class ShoppingRepository {
       normalizedStore,
       aisleName,
     );
+    final allowsBrand = StoreHierarchy.supportsManualBrandField(
+      storeCategory: normalizedStore,
+      aisleName: normalizedAisle,
+    );
+    final rawBrand = updateBrand ? brand?.trim() : original.brand?.trim();
+    final resolvedBrand =
+        (allowsBrand && rawBrand != null && rawBrand.isNotEmpty)
+        ? rawBrand
+        : null;
     final safeQty = quantity > 0 ? quantity : 1.0;
     final safeUnit = unit.trim().isEmpty
         ? 'u'
@@ -1136,6 +1157,9 @@ class ShoppingRepository {
       )..where((t) => t.id.equals(original.id))).write(
         LocalItemsCompanion(
           cleanName: Value(trimmedName),
+          brand: (updateBrand || !allowsBrand)
+              ? Value<String?>(resolvedBrand)
+              : const Value.absent(),
           quantity: Value(safeQty),
           unit: Value(safeUnit),
           storeCategory: Value(normalizedStore),
@@ -1155,12 +1179,17 @@ class ShoppingRepository {
           _db.localLearnedItems,
         )..where((t) => t.normalizedName.equals(learnedKey))).getSingleOrNull();
 
+        final nextLearnedBrand = !allowsBrand
+            ? null
+            : (updateBrand ? resolvedBrand : existingLearned?.brand);
+
         await _db
             .into(_db.localLearnedItems)
             .insertOnConflictUpdate(
               LocalLearnedItemsCompanion.insert(
                 normalizedName: learnedKey,
                 displayName: Value(trimmedName),
+                brand: Value<String?>(nextLearnedBrand),
                 preferredStore: normalizedStore,
                 preferredAisle: normalizedAisle,
                 useCount: Value((existingLearned?.useCount ?? 0) + 1),
@@ -1289,11 +1318,13 @@ class ShoppingRepository {
               listId: newListId,
               rawText: item.rawText,
               cleanName: item.cleanName,
+              brand: Value<String?>(item.brand),
               quantity: Value(item.quantity),
               unit: Value(item.unit),
               storeCategory: item.storeCategory,
               aisleName: item.aisleName,
               isChecked: Value(item.isChecked),
+              price: Value<double?>(item.price),
               position: Value(item.position),
               updatedAt: now,
               syncStatus: Value(
@@ -1571,6 +1602,59 @@ class ShoppingRepository {
   // Internal transaction helpers
   // ---------------------------------------------------------------------------
 
+  ({String cleanName, String? brand}) _resolveAutoBrandForCategory({
+    required String cleanName,
+    required String? incomingBrand,
+    required String? learnedBrand,
+    required String storeCategory,
+    required String aisleName,
+  }) {
+    if (StoreHierarchy.isFreshNoAutoBrand(
+      storeCategory: storeCategory,
+      aisleName: aisleName,
+    )) {
+      final manualRemembered =
+          StoreHierarchy.supportsManualBrandField(
+            storeCategory: storeCategory,
+            aisleName: aisleName,
+          )
+          ? learnedBrand?.trim()
+          : null;
+      return (
+        cleanName: cleanName,
+        brand: (manualRemembered != null && manualRemembered.isNotEmpty)
+            ? manualRemembered
+            : null,
+      );
+    }
+
+    final trimmedIncoming = incomingBrand?.trim() ?? '';
+    if (trimmedIncoming.isNotEmpty) {
+      final cleaned = ItemTextParser.stripRedundantBrand(
+        cleanName,
+        trimmedIncoming,
+      );
+      return (
+        cleanName: cleaned.isEmpty ? cleanName : cleaned,
+        brand: trimmedIncoming,
+      );
+    }
+
+    final localExtracted = ItemTextParser.extractBrand(cleanName);
+    if (localExtracted.brand != null) {
+      return (
+        cleanName: ItemTextParser.toSentenceCase(localExtracted.cleanName),
+        brand: localExtracted.brand,
+      );
+    }
+
+    final trimmedLearned = learnedBrand?.trim() ?? '';
+    return (
+      cleanName: cleanName,
+      brand: trimmedLearned.isNotEmpty ? trimmedLearned : null,
+    );
+  }
+
   Future<void> _insertMatchedLocalItems(
     String listId,
     List<(ParsedCandidate, LearnedItemEntity)> matched,
@@ -1580,15 +1664,23 @@ class ShoppingRepository {
       var nextPos = await _nextPosition(listId);
       final companions = <LocalItemsCompanion>[];
       final learnedUpdates =
-          <String, ({int nextUseCount, String displayName})>{};
+          <String, ({int nextUseCount, String displayName, String? brand})>{};
 
       for (final (candidate, learned) in matched) {
+        final resolved = _resolveAutoBrandForCategory(
+          cleanName: candidate.cleanName,
+          incomingBrand: candidate.brand,
+          learnedBrand: learned.brand,
+          storeCategory: learned.preferredStore,
+          aisleName: learned.preferredAisle,
+        );
         companions.add(
           LocalItemsCompanion.insert(
             id: _uuid.v4(),
             listId: listId,
             rawText: candidate.rawText,
-            cleanName: candidate.cleanName,
+            cleanName: resolved.cleanName,
+            brand: Value<String?>(resolved.brand),
             quantity: Value(candidate.quantity),
             unit: Value(candidate.unit),
             storeCategory: learned.preferredStore,
@@ -1603,7 +1695,8 @@ class ShoppingRepository {
         final prev = learnedUpdates[learned.normalizedName];
         learnedUpdates[learned.normalizedName] = (
           nextUseCount: (prev?.nextUseCount ?? learned.useCount) + 1,
-          displayName: candidate.cleanName,
+          displayName: resolved.cleanName,
+          brand: resolved.brand ?? prev?.brand ?? learned.brand,
         );
       }
 
@@ -1614,6 +1707,7 @@ class ShoppingRepository {
             _db.localLearnedItems,
             LocalLearnedItemsCompanion(
               displayName: Value(entry.value.displayName),
+              brand: Value<String?>(entry.value.brand),
               useCount: Value(entry.value.nextUseCount),
               updatedAt: Value(now),
               syncStatus: const Value('pending'),
@@ -1643,6 +1737,7 @@ class ShoppingRepository {
           listId: listId,
           rawText: c.rawText,
           cleanName: c.cleanName,
+          brand: Value<String?>(c.brand),
           quantity: Value(c.quantity),
           unit: Value(c.unit),
           storeCategory: StoreHierarchy.fallbackStore,
@@ -1676,17 +1771,22 @@ class ShoppingRepository {
 
     await _db.transaction(() async {
       var nextPos = await _nextPosition(listId);
-      final keys = items
-          .map((item) => ItemTextParser.normalizeProductName(item.cleanName))
-          .where((k) => k.isNotEmpty)
-          .toSet()
-          .toList();
+      final keys = <String>{};
+      for (final item in items) {
+        final rawKey = ItemTextParser.normalizeProductName(item.cleanName);
+        if (rawKey.isNotEmpty) keys.add(rawKey);
+        final extractedName = ItemTextParser.extractBrand(
+          item.cleanName,
+        ).cleanName;
+        final extractedKey = ItemTextParser.normalizeProductName(extractedName);
+        if (extractedKey.isNotEmpty) keys.add(extractedKey);
+      }
 
       final existingLearnedRows = keys.isEmpty
           ? const <LearnedItemEntity>[]
           : await (_db.select(
               _db.localLearnedItems,
-            )..where((t) => t.normalizedName.isIn(keys))).get();
+            )..where((t) => t.normalizedName.isIn(keys.toList()))).get();
       final learnedByKey = <String, LearnedItemEntity>{
         for (final row in existingLearnedRows) row.normalizedName: row,
       };
@@ -1697,12 +1797,41 @@ class ShoppingRepository {
       final learnedUseCounts = <String, int>{};
 
       for (final item in items) {
-        final key = ItemTextParser.normalizeProductName(item.cleanName);
-        final learned = key.isEmpty ? null : learnedByKey[key];
+        final initialKey = ItemTextParser.normalizeProductName(item.cleanName);
+        final initialLearned = initialKey.isEmpty
+            ? null
+            : learnedByKey[initialKey];
+
+        final prelimStore =
+            initialLearned?.preferredStore ?? item.storeCategory;
+        final prelimAisle = initialLearned?.preferredAisle ?? item.aisleName;
+        final resolved = _resolveAutoBrandForCategory(
+          cleanName: item.cleanName,
+          incomingBrand: item.brand,
+          learnedBrand: initialLearned?.brand,
+          storeCategory: prelimStore,
+          aisleName: prelimAisle,
+        );
+
+        final key = ItemTextParser.normalizeProductName(resolved.cleanName);
+        final learned =
+            (key.isEmpty ? null : learnedByKey[key]) ?? initialLearned;
 
         // Respect prior user corrections if already learned locally.
         final store = learned?.preferredStore ?? item.storeCategory;
         final aisle = learned?.preferredAisle ?? item.aisleName;
+        final finalBrand =
+            StoreHierarchy.isFreshNoAutoBrand(
+              storeCategory: store,
+              aisleName: aisle,
+            )
+            ? (StoreHierarchy.supportsManualBrandField(
+                    storeCategory: store,
+                    aisleName: aisle,
+                  )
+                  ? learned?.brand
+                  : null)
+            : (resolved.brand ?? learned?.brand);
 
         companions.add(
           LocalItemsCompanion.insert(
@@ -1712,7 +1841,8 @@ class ShoppingRepository {
               fallbackRawText: rawText,
               recipeNote: item.recipeNote,
             ),
-            cleanName: item.cleanName,
+            cleanName: resolved.cleanName,
+            brand: Value<String?>(finalBrand),
             quantity: Value(item.quantity),
             unit: Value(item.unit),
             storeCategory: store,
@@ -1731,7 +1861,8 @@ class ShoppingRepository {
           learnedUseCounts[key] = nextCount;
           learnedUpserts[key] = LocalLearnedItemsCompanion.insert(
             normalizedName: key,
-            displayName: Value(learned?.displayName ?? item.cleanName),
+            displayName: Value(learned?.displayName ?? resolved.cleanName),
+            brand: Value<String?>(finalBrand),
             preferredStore: store,
             preferredAisle: aisle,
             useCount: Value(nextCount),
@@ -1816,16 +1947,21 @@ class ShoppingRepository {
           .reduce((a, b) => a < b ? a : b);
       var pos = minPos;
 
-      final keys = aiItems
-          .map((item) => ItemTextParser.normalizeProductName(item.cleanName))
-          .where((k) => k.isNotEmpty)
-          .toSet()
-          .toList();
+      final keys = <String>{};
+      for (final item in aiItems) {
+        final rawKey = ItemTextParser.normalizeProductName(item.cleanName);
+        if (rawKey.isNotEmpty) keys.add(rawKey);
+        final extractedName = ItemTextParser.extractBrand(
+          item.cleanName,
+        ).cleanName;
+        final extractedKey = ItemTextParser.normalizeProductName(extractedName);
+        if (extractedKey.isNotEmpty) keys.add(extractedKey);
+      }
       final existingLearnedRows = keys.isEmpty
           ? const <LearnedItemEntity>[]
           : await (_db.select(
               _db.localLearnedItems,
-            )..where((t) => t.normalizedName.isIn(keys))).get();
+            )..where((t) => t.normalizedName.isIn(keys.toList()))).get();
       final learnedByKey = <String, LearnedItemEntity>{
         for (final row in existingLearnedRows) row.normalizedName: row,
       };
@@ -1837,11 +1973,40 @@ class ShoppingRepository {
 
       for (var i = 0; i < aiItems.length; i++) {
         final item = aiItems[i];
-        final key = ItemTextParser.normalizeProductName(item.cleanName);
-        final learned = key.isEmpty ? null : learnedByKey[key];
+        final initialKey = ItemTextParser.normalizeProductName(item.cleanName);
+        final initialLearned = initialKey.isEmpty
+            ? null
+            : learnedByKey[initialKey];
+
+        final prelimStore =
+            initialLearned?.preferredStore ?? item.storeCategory;
+        final prelimAisle = initialLearned?.preferredAisle ?? item.aisleName;
+        final resolved = _resolveAutoBrandForCategory(
+          cleanName: item.cleanName,
+          incomingBrand: item.brand,
+          learnedBrand: initialLearned?.brand,
+          storeCategory: prelimStore,
+          aisleName: prelimAisle,
+        );
+
+        final key = ItemTextParser.normalizeProductName(resolved.cleanName);
+        final learned =
+            (key.isEmpty ? null : learnedByKey[key]) ?? initialLearned;
 
         final store = learned?.preferredStore ?? item.storeCategory;
         final aisle = learned?.preferredAisle ?? item.aisleName;
+        final finalBrand =
+            StoreHierarchy.isFreshNoAutoBrand(
+              storeCategory: store,
+              aisleName: aisle,
+            )
+            ? (StoreHierarchy.supportsManualBrandField(
+                    storeCategory: store,
+                    aisleName: aisle,
+                  )
+                  ? learned?.brand
+                  : null)
+            : (resolved.brand ?? learned?.brand);
         final isChecked = singleWasChecked
             ? true
             : (checkedByNormalizedName[key] ?? false);
@@ -1852,8 +2017,9 @@ class ShoppingRepository {
             listId: listId,
             rawText: stillPending.length == 1
                 ? stillPending.first.rawText
-                : item.cleanName,
-            cleanName: item.cleanName,
+                : resolved.cleanName,
+            cleanName: resolved.cleanName,
+            brand: Value<String?>(finalBrand),
             quantity: Value(item.quantity),
             unit: Value(item.unit),
             storeCategory: store,
@@ -1872,7 +2038,8 @@ class ShoppingRepository {
           learnedUseCounts[key] = nextCount;
           learnedUpserts[key] = LocalLearnedItemsCompanion.insert(
             normalizedName: key,
-            displayName: Value(learned?.displayName ?? item.cleanName),
+            displayName: Value(learned?.displayName ?? resolved.cleanName),
+            brand: Value<String?>(finalBrand),
             preferredStore: store,
             preferredAisle: aisle,
             useCount: Value(nextCount),

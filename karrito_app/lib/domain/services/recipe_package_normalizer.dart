@@ -81,6 +81,7 @@ class RecipePackageNormalizer {
           unit: 'kg',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -100,6 +101,7 @@ class RecipePackageNormalizer {
           unit: 'l',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -117,6 +119,7 @@ class RecipePackageNormalizer {
           unit: 'l',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -131,6 +134,7 @@ class RecipePackageNormalizer {
           unit: 'g',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -141,6 +145,7 @@ class RecipePackageNormalizer {
           unit: 'g',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -157,6 +162,7 @@ class RecipePackageNormalizer {
           unit: 'ml',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -171,6 +177,7 @@ class RecipePackageNormalizer {
           unit: 'u',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, 'u'),
         );
       }
@@ -181,6 +188,7 @@ class RecipePackageNormalizer {
           unit: 'u',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, 'u'),
         );
       }
@@ -197,6 +205,7 @@ class RecipePackageNormalizer {
           unit: 'g',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }
@@ -234,6 +243,7 @@ class RecipePackageNormalizer {
           unit: 'u',
           storeCategory: item.storeCategory,
           aisleName: item.aisleName,
+          brand: item.brand,
           recipeNote: formatOrig(qty, unit),
         );
       }

@@ -62,8 +62,10 @@ class ShareService {
         final aisleItems = byAisle[aisle]!
           ..sort((a, b) => a.position.compareTo(b.position));
         for (final item in aisleItems) {
+          final brand = item.brand?.trim() ?? '';
+          final brandSuffix = brand.isNotEmpty ? ' · $brand' : '';
           buffer.writeln(
-            '- ${formatQuantity(item.quantity)} ${item.unit} ${item.cleanName}',
+            '- ${formatQuantity(item.quantity)} ${item.unit} ${item.cleanName}$brandSuffix',
           );
         }
       }

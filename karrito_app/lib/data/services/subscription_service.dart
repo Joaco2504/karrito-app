@@ -131,22 +131,39 @@ class RevenueCatSubscriptionService implements SubscriptionService {
 
   /// Detecta fallas esperables cuando el dispositivo o emulador (por ejemplo,
   /// las pruebas automáticas de Google Play Console) no soporta Google Play
-  /// Billing (`PlatformException` código `3`, `PurchaseNotAllowedError` o
+  /// Billing o pierde conexión con el servicio de tienda (`PlatformException`
+  /// código `2` / `StoreProblemError` / `Timed out waiting for the billing
+  /// service to connect`, o código `3` / `PurchaseNotAllowedError` /
   /// `BILLING_UNAVAILABLE`). En estos casos se degradan precios silenciosamente
   /// sin registrar ni reportar `KRT-PAY-01` a Discord.
   static bool isBillingUnavailableError(Object error) {
+    bool matchesMessage(String upperText) {
+      return upperText.contains('PURCHASENOTALLOWEDERROR') ||
+          upperText.contains('BILLING_UNAVAILABLE') ||
+          upperText.contains('BILLING IS NOT AVAILABLE') ||
+          upperText.contains('STOREPROBLEMERROR') ||
+          upperText.contains('STORE_PROBLEM') ||
+          upperText.contains(
+            'TIMED OUT WAITING FOR THE BILLING SERVICE TO CONNECT',
+          ) ||
+          upperText.contains('BILLING SERVICE DISCONNECTED');
+    }
+
     if (error is PlatformException) {
       final rawCode = error.code.trim();
       final upperCode = rawCode.toUpperCase();
-      if (rawCode == '3' ||
+      if (rawCode == '2' ||
+          rawCode == '3' ||
+          upperCode == 'STOREPROBLEMERROR' ||
           upperCode == 'PURCHASENOTALLOWEDERROR' ||
           upperCode.contains('BILLING_UNAVAILABLE')) {
         return true;
       }
 
       try {
-        if (PurchasesErrorHelper.getErrorCode(error) ==
-            PurchasesErrorCode.purchaseNotAllowedError) {
+        final parsedCode = PurchasesErrorHelper.getErrorCode(error);
+        if (parsedCode == PurchasesErrorCode.purchaseNotAllowedError ||
+            parsedCode == PurchasesErrorCode.storeProblemError) {
           return true;
         }
       } catch (_) {
@@ -160,27 +177,25 @@ class RevenueCatSubscriptionService implements SubscriptionService {
             ?.toString()
             .toUpperCase();
         final detailCode = details['code']?.toString().trim();
-        if (detailCode == '3' ||
+        if (detailCode == '2' ||
+            detailCode == '3' ||
+            readable == 'STOREPROBLEMERROR' ||
             readable == 'PURCHASENOTALLOWEDERROR' ||
-            (readable?.contains('BILLING_UNAVAILABLE') ?? false) ||
-            (underlying?.contains('BILLING_UNAVAILABLE') ?? false)) {
+            (readable != null && matchesMessage(readable)) ||
+            (underlying != null && matchesMessage(underlying))) {
           return true;
         }
       }
 
       final combined = '${error.message ?? ''} ${error.details ?? ''}'
           .toUpperCase();
-      if (combined.contains('PURCHASENOTALLOWEDERROR') ||
-          combined.contains('BILLING_UNAVAILABLE') ||
-          combined.contains('BILLING IS NOT AVAILABLE')) {
+      if (matchesMessage(combined)) {
         return true;
       }
       return false;
     }
 
-    final text = error.toString().toUpperCase();
-    return text.contains('PURCHASENOTALLOWEDERROR') ||
-        text.contains('BILLING_UNAVAILABLE');
+    return matchesMessage(error.toString().toUpperCase());
   }
 
   /// Pure entitlement resolver matching `supabase/functions/revenuecat-webhook`.

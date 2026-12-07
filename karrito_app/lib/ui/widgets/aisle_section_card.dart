@@ -179,7 +179,7 @@ class AisleSectionCard extends StatelessWidget {
                 children: [
                   for (var i = 0; i < sortedItems.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
-                    _ShoppingItemTile(
+                    ShoppingItemTile(
                       key: ValueKey<String>(sortedItems[i].id),
                       item: sortedItems[i],
                       showPriceChip: showPriceChips,
@@ -207,13 +207,14 @@ class AisleSectionCard extends StatelessWidget {
   }
 }
 
-class _ShoppingItemTile extends StatefulWidget {
-  const _ShoppingItemTile({
+class ShoppingItemTile extends StatefulWidget {
+  const ShoppingItemTile({
     required this.item,
     required this.onTap,
     required this.onEdit,
     this.showPriceChip = false,
     this.onEditPrice,
+    this.locationLabel,
     super.key,
   });
 
@@ -223,11 +224,15 @@ class _ShoppingItemTile extends StatefulWidget {
   final bool showPriceChip;
   final VoidCallback? onEditPrice;
 
+  /// Etiqueta opcional de rubro y pasillo (`Supermercado · Almacén`) mostrada
+  /// en resultados del buscador dentro de la lista activa.
+  final String? locationLabel;
+
   @override
-  State<_ShoppingItemTile> createState() => _ShoppingItemTileState();
+  State<ShoppingItemTile> createState() => _ShoppingItemTileState();
 }
 
-class _ShoppingItemTileState extends State<_ShoppingItemTile>
+class _ShoppingItemTileState extends State<ShoppingItemTile>
     with SingleTickerProviderStateMixin {
   late final AnimationController _burstController;
   late final Animation<double> _popScale;
@@ -258,7 +263,7 @@ class _ShoppingItemTileState extends State<_ShoppingItemTile>
   }
 
   @override
-  void didUpdateWidget(covariant _ShoppingItemTile oldWidget) {
+  void didUpdateWidget(covariant ShoppingItemTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.item.isChecked && widget.item.isChecked) {
       if (!MediaQuery.disableAnimationsOf(context)) {
@@ -424,18 +429,29 @@ class _ShoppingItemTileState extends State<_ShoppingItemTile>
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          Text(
-                            '${ShareService.formatQuantity(widget.item.quantity)} ${widget.item.unit}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isChecked
-                                  ? karritoColors.textSecondary.withValues(
-                                      alpha: 0.65,
-                                    )
-                                  : karritoColors.textSecondary,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                          Flexible(
+                            child: Text(
+                              () {
+                                final qtyLabel =
+                                    '${ShareService.formatQuantity(widget.item.quantity)} ${widget.item.unit}';
+                                final brand = widget.item.brand?.trim() ?? '';
+                                return brand.isNotEmpty
+                                    ? '$qtyLabel · $brand'
+                                    : qtyLabel;
+                              }(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isChecked
+                                    ? karritoColors.textSecondary.withValues(
+                                        alpha: 0.65,
+                                      )
+                                    : karritoColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
                           if (isPendingOffline) ...[
@@ -461,6 +477,32 @@ class _ShoppingItemTileState extends State<_ShoppingItemTile>
                           ],
                         ],
                       ),
+                      if (widget.locationLabel != null &&
+                          widget.locationLabel!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: karritoColors.accentContainer.withValues(
+                              alpha: isDark ? 0.65 : 0.85,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            widget.locationLabel!.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: karritoColors.onAccentContainer,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (recipeNote != null) ...[
                         const SizedBox(height: 3),
                         Container(

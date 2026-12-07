@@ -248,17 +248,30 @@ class _SupabaseSyncRemote implements KarritoSyncRemote {
     String uid, {
     DateTime? updatedSince,
   }) async {
-    var query = _client
-        .from('learned_items')
-        .select(
-          'normalized_name, preferred_store, preferred_aisle, use_count, updated_at',
-        )
-        .eq('user_id', uid);
-    if (updatedSince != null) {
-      query = query.gte('updated_at', updatedSince.toUtc().toIso8601String());
+    Future<List<Map<String, dynamic>>> runSelect(String columns) async {
+      var query = _client
+          .from('learned_items')
+          .select(columns)
+          .eq('user_id', uid);
+      if (updatedSince != null) {
+        query = query.gte('updated_at', updatedSince.toUtc().toIso8601String());
+      }
+      final rows = await query;
+      return List<Map<String, dynamic>>.from(rows);
     }
-    final rows = await query;
-    return List<Map<String, dynamic>>.from(rows);
+
+    try {
+      return await runSelect(
+        'normalized_name, preferred_store, preferred_aisle, brand, use_count, updated_at',
+      );
+    } on PostgrestException catch (e) {
+      if (!SupabaseSyncService.isMissingBrandColumnError(e)) {
+        rethrow;
+      }
+      return runSelect(
+        'normalized_name, preferred_store, preferred_aisle, use_count, updated_at',
+      );
+    }
   }
 
   @override
@@ -304,8 +317,30 @@ class SupabaseSyncService implements SyncService {
   final Uuid _uuid;
 
   bool _isSyncing = false;
+  bool _remoteSupportsItemBrand = true;
+  bool _remoteSupportsLearnedBrand = true;
   final Map<String, RealtimeChannel> _activeListChannels =
       <String, RealtimeChannel>{};
+
+  /// Detecta errores de PostgREST / Postgres cuando la columna opcional `brand`
+  /// todavía no fue migrada en el proyecto remoto, permitiendo degradar
+  /// automáticamente sin romper la sincronización.
+  static bool isMissingBrandColumnError(PostgrestException e) {
+    final code = (e.code ?? '').trim().toUpperCase();
+    final combined = '${e.message} ${e.details ?? ''} ${e.hint ?? ''}'
+        .toLowerCase();
+    if (!combined.contains('brand')) return false;
+    return code == 'PGRST204' ||
+        code == '42703' ||
+        combined.contains('does not exist') ||
+        combined.contains('schema cache') ||
+        combined.contains('could not find');
+  }
+
+  static String? _cleanOptionalBrand(dynamic raw) {
+    final trimmed = raw?.toString().trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   /// Extracts a concise diagnostic reference code from Supabase / network
   /// exceptions so user-facing error toasts can show `(Ref: 42501)` without
@@ -1176,11 +1211,13 @@ class SupabaseSyncService implements SyncService {
             listId: newListId,
             rawText: item.rawText,
             cleanName: item.cleanName,
+            brand: Value(item.brand),
             quantity: Value(item.quantity),
             unit: Value(item.unit),
             storeCategory: item.storeCategory,
             aisleName: item.aisleName,
             isChecked: Value(item.isChecked),
+            price: Value(item.price),
             position: Value(item.position),
             updatedAt: now,
             syncStatus: Value(
@@ -1268,6 +1305,10 @@ class SupabaseSyncService implements SyncService {
           store,
           row['aisle_name']?.toString(),
         );
+        final hasRemoteBrand = row.containsKey('brand');
+        final resolvedBrand = hasRemoteBrand
+            ? _cleanOptionalBrand(row['brand'])
+            : local?.brand;
         await _db
             .into(_db.localItems)
             .insertOnConflictUpdate(
@@ -1277,6 +1318,7 @@ class SupabaseSyncService implements SyncService {
                 rawText: (row['raw_text'] ?? row['clean_name'] ?? '')
                     .toString(),
                 cleanName: (row['clean_name'] ?? 'Producto').toString(),
+                brand: Value<String?>(resolvedBrand),
                 quantity: Value(_parseDouble(row['quantity'], fallback: 1.0)),
                 unit: Value((row['unit'] ?? 'u').toString()),
                 storeCategory: store,
@@ -1306,12 +1348,13 @@ class SupabaseSyncService implements SyncService {
   }
 
   Future<void> _pushSingleItem(ShoppingItemEntity item) async {
-    try {
-      await _remote.upsertListItem(<String, dynamic>{
+    Map<String, dynamic> buildPayload({required bool includeBrand}) {
+      return <String, dynamic>{
         'id': item.id,
         'list_id': item.listId,
         'raw_text': item.rawText,
         'clean_name': item.cleanName,
+        if (includeBrand) 'brand': item.brand,
         'quantity': item.quantity,
         'unit': item.unit,
         'store_category': item.storeCategory,
@@ -1319,11 +1362,27 @@ class SupabaseSyncService implements SyncService {
         'is_checked': item.isChecked,
         'position': item.position,
         'updated_at': item.updatedAt.toUtc().toIso8601String(),
-      });
+      };
+    }
+
+    try {
+      await _remote.upsertListItem(
+        buildPayload(includeBrand: _remoteSupportsItemBrand),
+      );
 
       await (_db.update(_db.localItems)..where((t) => t.id.equals(item.id)))
           .write(const LocalItemsCompanion(syncStatus: Value('synced')));
     } on PostgrestException catch (e) {
+      if (_remoteSupportsItemBrand && isMissingBrandColumnError(e)) {
+        _remoteSupportsItemBrand = false;
+        debugPrint(
+          'Karrito sync: remote list_items has no brand column yet; retrying without brand.',
+        );
+        await _remote.upsertListItem(buildPayload(includeBrand: false));
+        await (_db.update(_db.localItems)..where((t) => t.id.equals(item.id)))
+            .write(const LocalItemsCompanion(syncStatus: Value('synced')));
+        return;
+      }
       _logPostgrestError('pushSingleItem(${item.id})', e);
       rethrow;
     }
@@ -1477,6 +1536,10 @@ class SupabaseSyncService implements SyncService {
         final bestCount = local != null && local.useCount > remoteCount
             ? local.useCount
             : remoteCount;
+        final hasRemoteBrand = row.containsKey('brand');
+        final resolvedBrand = hasRemoteBrand
+            ? _cleanOptionalBrand(row['brand'])
+            : local?.brand;
         await _db
             .into(_db.localLearnedItems)
             .insertOnConflictUpdate(
@@ -1485,6 +1548,7 @@ class SupabaseSyncService implements SyncService {
                 displayName: Value(
                   local?.displayName ?? ItemTextParser.toSentenceCase(key),
                 ),
+                brand: Value<String?>(resolvedBrand),
                 preferredStore: store,
                 preferredAisle: aisle,
                 useCount: Value(bestCount),
@@ -1507,6 +1571,7 @@ class SupabaseSyncService implements SyncService {
         toPush.add(<String, dynamic>{
           'user_id': uid,
           'normalized_name': local.normalizedName,
+          if (_remoteSupportsLearnedBrand) 'brand': local.brand,
           'preferred_store': local.preferredStore,
           'preferred_aisle': local.preferredAisle,
           'use_count': local.useCount,
@@ -1522,8 +1587,19 @@ class SupabaseSyncService implements SyncService {
           onConflict: learnedItemsOnConflict,
         );
       } on PostgrestException catch (e) {
-        _logPostgrestError('syncLearnedItems.upsert', e);
-        rethrow;
+        if (_remoteSupportsLearnedBrand && isMissingBrandColumnError(e)) {
+          _remoteSupportsLearnedBrand = false;
+          final fallbackRows = toPush
+              .map((row) => Map<String, dynamic>.from(row)..remove('brand'))
+              .toList();
+          await _remote.upsertLearnedItems(
+            fallbackRows,
+            onConflict: learnedItemsOnConflict,
+          );
+        } else {
+          _logPostgrestError('syncLearnedItems.upsert', e);
+          rethrow;
+        }
       }
 
       await _db.transaction(() async {
@@ -1577,6 +1653,11 @@ class SupabaseSyncService implements SyncService {
         record['aisle_name']?.toString(),
       );
 
+      final hasRemoteBrand = record.containsKey('brand');
+      final resolvedBrand = hasRemoteBrand
+          ? _cleanOptionalBrand(record['brand'])
+          : existing?.brand;
+
       await _db
           .into(_db.localItems)
           .insertOnConflictUpdate(
@@ -1586,6 +1667,7 @@ class SupabaseSyncService implements SyncService {
               rawText: (record['raw_text'] ?? record['clean_name'] ?? '')
                   .toString(),
               cleanName: (record['clean_name'] ?? 'Producto').toString(),
+              brand: Value<String?>(resolvedBrand),
               quantity: Value(_parseDouble(record['quantity'], fallback: 1.0)),
               unit: Value((record['unit'] ?? 'u').toString()),
               storeCategory: store,

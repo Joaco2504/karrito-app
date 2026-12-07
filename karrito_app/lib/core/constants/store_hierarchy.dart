@@ -17,6 +17,53 @@ class StoreHierarchy {
   static const String fallbackStore = 'Otros / Varios';
   static const String offlinePendingAisle = 'Sin clasificar (sin señal)';
 
+  static const Set<String> _freshNoAutoBrandAisles = <String>{
+    'verduleria y fruteria',
+    'carniceria y pescaderia',
+    'panaderia',
+  };
+
+  static const Set<String> _freshNoManualBrandAisles = <String>{
+    'verduleria y fruteria',
+    'carniceria y pescaderia',
+  };
+
+  /// Devuelve `true` para rubros/pasillos frescos (`Verdulería y Frutería`,
+  /// `Carnicería y Pescadería` y `Panadería`) donde la carga automática y la
+  /// IA deben dejar `brand` en `null` sin inferir marcas.
+  static bool isFreshNoAutoBrand({
+    required String storeCategory,
+    required String aisleName,
+  }) {
+    final normStore = _foldText(storeCategory);
+    final normAisle = _foldText(aisleName);
+    return normStore == 'panaderia' ||
+        _freshNoAutoBrandAisles.contains(normAisle);
+  }
+
+  /// Devuelve `true` cuando el editor de producto (`EditItemBottomSheet`) debe
+  /// mostrar el campo opcional `Marca` (oculto para `Verdulería y Frutería` y
+  /// `Carnicería y Pescadería`).
+  static bool supportsManualBrandField({
+    required String storeCategory,
+    required String aisleName,
+  }) {
+    final normAisle = _foldText(aisleName);
+    return !_freshNoManualBrandAisles.contains(normAisle);
+  }
+
+  static String _foldText(String raw) {
+    const accents = 'áéíóúüÁÉÍÓÚÜ';
+    const plain = 'aeiouuAEIOUU';
+    final buf = StringBuffer();
+    for (final rune in raw.trim().runes) {
+      final ch = String.fromCharCode(rune);
+      final idx = accents.indexOf(ch);
+      buf.write(idx >= 0 ? plain[idx] : ch);
+    }
+    return buf.toString().toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
   static const List<String> storeOrder = <String>[
     'Supermercado',
     'Limpieza',

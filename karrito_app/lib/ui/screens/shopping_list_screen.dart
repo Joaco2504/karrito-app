@@ -76,7 +76,9 @@ class ShoppingListScreen extends ConsumerStatefulWidget {
 
 class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   final TextEditingController _inputController = TextEditingController();
+  final ScrollController _inputScrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
   final Set<String> _collapsedAisleKeys = <String>{};
   String? _selectedStore;
   bool _showingInterstitial = false;
@@ -260,7 +262,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   @override
   void dispose() {
     _inputController.dispose();
+    _inputScrollController.dispose();
     _inputFocusNode.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -360,6 +364,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       unit: result.unit,
       storeCategory: result.storeCategory,
       aisleName: result.aisleName,
+      brand: result.brand,
+      updateBrand: true,
       price: result.price,
       updatePrice: result.updatePrice,
     );
@@ -488,6 +494,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       onUpgradePlan: () => PlansScreen.open(context),
       onSelect: (id) {
         ref.read(activeListIdProvider.notifier).select(id);
+        _searchController.clear();
+        ref.read(activeListSearchQueryProvider.notifier).clear();
         setState(() {
           _selectedStore = null;
         });
@@ -534,6 +542,12 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final googlePhotoUrl = prefs?.googlePhotoUrl ?? account.photoUrl;
     final lists = listsAsync.value ?? const <ShoppingListEntity>[];
     final items = itemsAsync.value ?? const <ShoppingItemEntity>[];
+    final searchQuery = ref.watch(activeListSearchQueryProvider);
+    final trimmedSearchQuery = searchQuery.trim();
+    final isSearching = items.isNotEmpty && trimmedSearchQuery.isNotEmpty;
+    final searchResults = isSearching
+        ? ref.watch(filteredActiveListItemsProvider)
+        : const <ShoppingItemEntity>[];
     final totalPendingCount = items.where((i) => !i.isChecked).length;
 
     final theme = Theme.of(context);
@@ -915,7 +929,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                     9,
                                   ),
                                   child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    key: const ValueKey<String>(
+                                      'smart_input_row',
+                                    ),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
                                     children: [
                                       Semantics(
                                         button: true,
@@ -965,37 +983,61 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                             minHeight: 44,
                                           ),
                                           child: Center(
-                                            child: TextField(
-                                              controller: _inputController,
-                                              focusNode: _inputFocusNode,
-                                              enabled: !uiState.isSubmitting,
-                                              minLines: 1,
-                                              maxLines: 5,
-                                              keyboardType: enterKeySubmits
-                                                  ? TextInputType.text
-                                                  : TextInputType.multiline,
-                                              textInputAction: enterKeySubmits
-                                                  ? TextInputAction.send
-                                                  : TextInputAction.newline,
-                                              textCapitalization:
-                                                  TextCapitalization.sentences,
-                                              onSubmitted: enterKeySubmits
-                                                  ? (_) => _submitInput()
-                                                  : null,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(height: 1.3),
-                                              decoration: const InputDecoration(
-                                                hintText: AppStrings.inputHint,
-                                                hintMaxLines: 1,
-                                                isDense: true,
-                                                filled: false,
-                                                border: InputBorder.none,
-                                                enabledBorder: InputBorder.none,
-                                                focusedBorder: InputBorder.none,
-                                                contentPadding:
-                                                    EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 10,
+                                            child: Scrollbar(
+                                              key: const ValueKey<String>(
+                                                'smart_input_scrollbar',
+                                              ),
+                                              controller:
+                                                  _inputScrollController,
+                                              thumbVisibility: true,
+                                              radius: const Radius.circular(
+                                                999,
+                                              ),
+                                              thickness: 4,
+                                              child: TextField(
+                                                key: const ValueKey<String>(
+                                                  'smart_input_text_field',
+                                                ),
+                                                controller: _inputController,
+                                                scrollController:
+                                                    _inputScrollController,
+                                                focusNode: _inputFocusNode,
+                                                enabled: !uiState.isSubmitting,
+                                                minLines: 1,
+                                                maxLines: 5,
+                                                keyboardType: enterKeySubmits
+                                                    ? TextInputType.text
+                                                    : TextInputType.multiline,
+                                                textInputAction: enterKeySubmits
+                                                    ? TextInputAction.send
+                                                    : TextInputAction.newline,
+                                                textCapitalization:
+                                                    TextCapitalization
+                                                        .sentences,
+                                                onSubmitted: enterKeySubmits
+                                                    ? (_) => _submitInput()
+                                                    : null,
+                                                style: theme
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(height: 1.3),
+                                                decoration:
+                                                    const InputDecoration(
+                                                      hintText:
+                                                          AppStrings.inputHint,
+                                                      hintMaxLines: 1,
+                                                      isDense: true,
+                                                      filled: false,
+                                                      border: InputBorder.none,
+                                                      enabledBorder:
+                                                          InputBorder.none,
+                                                      focusedBorder:
+                                                          InputBorder.none,
+                                                      contentPadding:
+                                                          EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 10,
+                                                          ),
                                                     ),
                                               ),
                                             ),
@@ -1483,7 +1525,92 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         ),
                       ),
                     ),
-                  if (effectiveStore != null && sortedAisles.isNotEmpty)
+                  if (items.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: wrapMaxWidth(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                          child: TextField(
+                            key: const ValueKey<String>(
+                              'active_list_search_field',
+                            ),
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            onChanged: (value) {
+                              ref
+                                  .read(activeListSearchQueryProvider.notifier)
+                                  .setQuery(value);
+                            },
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: AppStrings.searchInListHint,
+                              isDense: true,
+                              filled: true,
+                              fillColor: karritoColors.fieldSurface,
+                              constraints: const BoxConstraints(minHeight: 46),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                size: 20,
+                                color: karritoColors.textSecondary,
+                              ),
+                              suffixIcon: trimmedSearchQuery.isNotEmpty
+                                  ? IconButton(
+                                      key: const ValueKey<String>(
+                                        'active_list_search_clear_button',
+                                      ),
+                                      tooltip: AppStrings.clearSearchTooltip,
+                                      icon: Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                        color: karritoColors.textSecondary,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        ref
+                                            .read(
+                                              activeListSearchQueryProvider
+                                                  .notifier,
+                                            )
+                                            .clear();
+                                      },
+                                    )
+                                  : null,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(
+                                  color: karritoColors.border,
+                                  width: 1,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(
+                                  color: karritoColors.border,
+                                  width: 1,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(
+                                  color: colorScheme.primary,
+                                  width: 1.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (!isSearching &&
+                      effectiveStore != null &&
+                      sortedAisles.isNotEmpty)
                     SliverToBoxAdapter(
                       child: wrapMaxWidth(
                         Padding(
@@ -1541,7 +1668,123 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       hasScrollBody: false,
                       child: wrapMaxWidth(const _EmptyListPlaceholder()),
                     )
-                  else ...[
+                  else if (isSearching) ...[
+                    SliverToBoxAdapter(
+                      child: wrapMaxWidth(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 4, 16, 6),
+                          child: Text(
+                            AppStrings.searchResultsHeader(
+                              searchResults.length,
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: karritoColors.textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (searchResults.isEmpty)
+                      SliverToBoxAdapter(
+                        child: wrapMaxWidth(
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                            child: Container(
+                              key: const ValueKey<String>(
+                                'active_list_search_empty',
+                              ),
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: karritoColors.aisleCardSurface,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: karritoColors.border),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 32,
+                                    color: karritoColors.textSecondary,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    AppStrings.searchNoResultsTitle(
+                                      trimmedSearchQuery,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    AppStrings.searchNoResultsBody,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: karritoColors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton(
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      ref
+                                          .read(
+                                            activeListSearchQueryProvider
+                                                .notifier,
+                                          )
+                                          .clear();
+                                    },
+                                    child: const Text(
+                                      AppStrings.clearSearchButton,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          4,
+                          16,
+                          28 +
+                              (isPro || hasBottomAdSlot
+                                  ? 0
+                                  : karritoBottomSafeInset(context)),
+                        ),
+                        sliver: SliverList.separated(
+                          itemCount: searchResults.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final item = searchResults[index];
+                            return wrapMaxWidth(
+                              ShoppingItemTile(
+                                key: ValueKey<String>('search::${item.id}'),
+                                item: item,
+                                showPriceChip: isPro,
+                                locationLabel:
+                                    '${item.storeCategory} · ${item.aisleName}',
+                                onTap: () {
+                                  ref
+                                      .read(shoppingControllerProvider.notifier)
+                                      .toggleItemChecked(item);
+                                },
+                                onEdit: () => _openEditSheet(item),
+                                onEditPrice: isPro
+                                    ? () => _handleEditPrice(item)
+                                    : null,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ] else ...[
                     if (uiState.isSubmitting)
                       SliverToBoxAdapter(
                         child: wrapMaxWidth(

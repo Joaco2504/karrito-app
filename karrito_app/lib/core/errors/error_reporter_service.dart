@@ -99,7 +99,7 @@ class ErrorReporterService {
   /// `PlatformDispatcher.instance.onError`) y el provider por defecto.
   static final ErrorReporterService instance = ErrorReporterService();
 
-  static const String fallbackAppVersion = '1.0.0+12';
+  static const String fallbackAppVersion = '1.0.0+13';
   static const String _historyFileName = 'karrito_error_history.json';
   static const MethodChannel _diagnosticsChannel = MethodChannel(
     'com.karrito.app/diagnostics',
@@ -162,6 +162,46 @@ class ErrorReporterService {
                         lowerError.contains('network')))));
 
     return isAuthTokenRefresh;
+  }
+
+  /// Devuelve `true` cuando un error de sincronización corresponde a una falla
+  /// transitoria de puerta de enlace (`PostgrestException` o respuesta HTTP
+  /// `502`, `503` o `504` / `Gateway Timeout` / `Bad Gateway`). En estos casos
+  /// no se dispara reporte automático a Discord, manteniendo el aviso local.
+  static bool isTransientGatewayError(Object error) {
+    final lower = error.toString().toLowerCase();
+    if (lower.contains('gateway timeout') ||
+        lower.contains('gateway time-out') ||
+        lower.contains('504 gateway') ||
+        lower.contains('502 bad gateway') ||
+        lower.contains('bad gateway') ||
+        lower.contains('503 service temporarily unavailable') ||
+        lower.contains('503 service unavailable')) {
+      return true;
+    }
+
+    // Revisa `code` en PostgrestException o estructuras equivalentes sin acoplar
+    // directamente a un paquete externo desde `core/errors`.
+    final codeMatch = RegExp(
+      r'\bcode\s*[:=]\s*(502|503|504)\b',
+      caseSensitive: false,
+    ).hasMatch(lower);
+    if (codeMatch) return true;
+
+    try {
+      final dynamic dyn = error;
+      final dynamic rawCode = dyn.code;
+      final trimmedCode = rawCode?.toString().trim();
+      if (trimmedCode == '502' ||
+          trimmedCode == '503' ||
+          trimmedCode == '504') {
+        return true;
+      }
+    } catch (_) {
+      // Ignore objects without a `code` getter.
+    }
+
+    return false;
   }
 
   final ErrorReportSender _sender;
@@ -251,9 +291,16 @@ class ErrorReporterService {
     final shouldSuppressBackgroundAuthNoise =
         action == 'PlatformDispatcher.onError' &&
         isIgnorableBackgroundAuthNetworkError(error, stackTrace);
+    final shouldSuppressTransientSyncGateway =
+        (context == KarritoErrorContext.sync ||
+            action == 'syncNow' ||
+            action == 'backgroundSync' ||
+            action == 'refreshFromPull') &&
+        isTransientGatewayError(error);
 
     if (sendToServer &&
         !shouldSuppressBackgroundAuthNoise &&
+        !shouldSuppressTransientSyncGateway &&
         !_isReportingInternal &&
         _shouldSendNow(resolved.code)) {
       _lastSentByCode[resolved.code] = _clock();
@@ -286,7 +333,16 @@ class ErrorReporterService {
     _appendHistoryInMemory(entry);
     await _persistHistorySafely();
 
-    if (_isReportingInternal || !_shouldSendNow(resolved.code)) {
+    final shouldSuppressTransientSyncGateway =
+        (context == KarritoErrorContext.sync ||
+            action == 'syncNow' ||
+            action == 'backgroundSync' ||
+            action == 'refreshFromPull') &&
+        isTransientGatewayError(error);
+
+    if (shouldSuppressTransientSyncGateway ||
+        _isReportingInternal ||
+        !_shouldSendNow(resolved.code)) {
       return false;
     }
     _lastSentByCode[resolved.code] = _clock();

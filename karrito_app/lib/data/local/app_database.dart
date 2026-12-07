@@ -40,6 +40,7 @@ class LocalItems extends Table {
       text().references(LocalLists, #id, onDelete: KeyAction.cascade)();
   TextColumn get rawText => text()();
   TextColumn get cleanName => text()();
+  TextColumn get brand => text().nullable()();
   RealColumn get quantity => real().withDefault(const Constant(1.0))();
   TextColumn get unit => text().withDefault(const Constant('u'))();
   TextColumn get storeCategory => text()();
@@ -76,6 +77,7 @@ class LocalLearnedItems extends Table {
 
   TextColumn get normalizedName => text()();
   TextColumn get displayName => text().nullable()();
+  TextColumn get brand => text().nullable()();
   TextColumn get preferredStore => text()();
   TextColumn get preferredAisle => text()();
   IntColumn get useCount => integer().withDefault(const Constant(1))();
@@ -228,7 +230,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration {
@@ -408,6 +410,14 @@ class AppDatabase extends _$AppDatabase {
               localPreferences.lastCoreActivityAt,
             );
             await _createTableIfMissing(m, localCoreBanners);
+          }
+          if (from < 12) {
+            await _addColumnIfMissing(m, localItems, localItems.brand);
+            await _addColumnIfMissing(
+              m,
+              localLearnedItems,
+              localLearnedItems.brand,
+            );
           }
         } catch (e, st) {
           ErrorReporterService.instance.recordAndReport(

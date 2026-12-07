@@ -620,6 +620,15 @@ class $LocalItemsTable extends LocalItems
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _brandMeta = const VerificationMeta('brand');
+  @override
+  late final GeneratedColumn<String> brand = GeneratedColumn<String>(
+    'brand',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _quantityMeta = const VerificationMeta(
     'quantity',
   );
@@ -729,6 +738,7 @@ class $LocalItemsTable extends LocalItems
     listId,
     rawText,
     cleanName,
+    brand,
     quantity,
     unit,
     storeCategory,
@@ -779,6 +789,12 @@ class $LocalItemsTable extends LocalItems
       );
     } else if (isInserting) {
       context.missing(_cleanNameMeta);
+    }
+    if (data.containsKey('brand')) {
+      context.handle(
+        _brandMeta,
+        brand.isAcceptableOrUnknown(data['brand']!, _brandMeta),
+      );
     }
     if (data.containsKey('quantity')) {
       context.handle(
@@ -868,6 +884,10 @@ class $LocalItemsTable extends LocalItems
         DriftSqlType.string,
         data['${effectivePrefix}clean_name'],
       )!,
+      brand: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brand'],
+      ),
       quantity: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}quantity'],
@@ -919,6 +939,7 @@ class ShoppingItemEntity extends DataClass
   final String listId;
   final String rawText;
   final String cleanName;
+  final String? brand;
   final double quantity;
   final String unit;
   final String storeCategory;
@@ -933,6 +954,7 @@ class ShoppingItemEntity extends DataClass
     required this.listId,
     required this.rawText,
     required this.cleanName,
+    this.brand,
     required this.quantity,
     required this.unit,
     required this.storeCategory,
@@ -950,6 +972,9 @@ class ShoppingItemEntity extends DataClass
     map['list_id'] = Variable<String>(listId);
     map['raw_text'] = Variable<String>(rawText);
     map['clean_name'] = Variable<String>(cleanName);
+    if (!nullToAbsent || brand != null) {
+      map['brand'] = Variable<String>(brand);
+    }
     map['quantity'] = Variable<double>(quantity);
     map['unit'] = Variable<String>(unit);
     map['store_category'] = Variable<String>(storeCategory);
@@ -970,6 +995,9 @@ class ShoppingItemEntity extends DataClass
       listId: Value(listId),
       rawText: Value(rawText),
       cleanName: Value(cleanName),
+      brand: brand == null && nullToAbsent
+          ? const Value.absent()
+          : Value(brand),
       quantity: Value(quantity),
       unit: Value(unit),
       storeCategory: Value(storeCategory),
@@ -994,6 +1022,7 @@ class ShoppingItemEntity extends DataClass
       listId: serializer.fromJson<String>(json['listId']),
       rawText: serializer.fromJson<String>(json['rawText']),
       cleanName: serializer.fromJson<String>(json['cleanName']),
+      brand: serializer.fromJson<String?>(json['brand']),
       quantity: serializer.fromJson<double>(json['quantity']),
       unit: serializer.fromJson<String>(json['unit']),
       storeCategory: serializer.fromJson<String>(json['storeCategory']),
@@ -1013,6 +1042,7 @@ class ShoppingItemEntity extends DataClass
       'listId': serializer.toJson<String>(listId),
       'rawText': serializer.toJson<String>(rawText),
       'cleanName': serializer.toJson<String>(cleanName),
+      'brand': serializer.toJson<String?>(brand),
       'quantity': serializer.toJson<double>(quantity),
       'unit': serializer.toJson<String>(unit),
       'storeCategory': serializer.toJson<String>(storeCategory),
@@ -1030,6 +1060,7 @@ class ShoppingItemEntity extends DataClass
     String? listId,
     String? rawText,
     String? cleanName,
+    Value<String?> brand = const Value.absent(),
     double? quantity,
     String? unit,
     String? storeCategory,
@@ -1044,6 +1075,7 @@ class ShoppingItemEntity extends DataClass
     listId: listId ?? this.listId,
     rawText: rawText ?? this.rawText,
     cleanName: cleanName ?? this.cleanName,
+    brand: brand.present ? brand.value : this.brand,
     quantity: quantity ?? this.quantity,
     unit: unit ?? this.unit,
     storeCategory: storeCategory ?? this.storeCategory,
@@ -1060,6 +1092,7 @@ class ShoppingItemEntity extends DataClass
       listId: data.listId.present ? data.listId.value : this.listId,
       rawText: data.rawText.present ? data.rawText.value : this.rawText,
       cleanName: data.cleanName.present ? data.cleanName.value : this.cleanName,
+      brand: data.brand.present ? data.brand.value : this.brand,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       unit: data.unit.present ? data.unit.value : this.unit,
       storeCategory: data.storeCategory.present
@@ -1083,6 +1116,7 @@ class ShoppingItemEntity extends DataClass
           ..write('listId: $listId, ')
           ..write('rawText: $rawText, ')
           ..write('cleanName: $cleanName, ')
+          ..write('brand: $brand, ')
           ..write('quantity: $quantity, ')
           ..write('unit: $unit, ')
           ..write('storeCategory: $storeCategory, ')
@@ -1102,6 +1136,7 @@ class ShoppingItemEntity extends DataClass
     listId,
     rawText,
     cleanName,
+    brand,
     quantity,
     unit,
     storeCategory,
@@ -1120,6 +1155,7 @@ class ShoppingItemEntity extends DataClass
           other.listId == this.listId &&
           other.rawText == this.rawText &&
           other.cleanName == this.cleanName &&
+          other.brand == this.brand &&
           other.quantity == this.quantity &&
           other.unit == this.unit &&
           other.storeCategory == this.storeCategory &&
@@ -1136,6 +1172,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
   final Value<String> listId;
   final Value<String> rawText;
   final Value<String> cleanName;
+  final Value<String?> brand;
   final Value<double> quantity;
   final Value<String> unit;
   final Value<String> storeCategory;
@@ -1151,6 +1188,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     this.listId = const Value.absent(),
     this.rawText = const Value.absent(),
     this.cleanName = const Value.absent(),
+    this.brand = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unit = const Value.absent(),
     this.storeCategory = const Value.absent(),
@@ -1167,6 +1205,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     required String listId,
     required String rawText,
     required String cleanName,
+    this.brand = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unit = const Value.absent(),
     required String storeCategory,
@@ -1189,6 +1228,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     Expression<String>? listId,
     Expression<String>? rawText,
     Expression<String>? cleanName,
+    Expression<String>? brand,
     Expression<double>? quantity,
     Expression<String>? unit,
     Expression<String>? storeCategory,
@@ -1205,6 +1245,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
       if (listId != null) 'list_id': listId,
       if (rawText != null) 'raw_text': rawText,
       if (cleanName != null) 'clean_name': cleanName,
+      if (brand != null) 'brand': brand,
       if (quantity != null) 'quantity': quantity,
       if (unit != null) 'unit': unit,
       if (storeCategory != null) 'store_category': storeCategory,
@@ -1223,6 +1264,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     Value<String>? listId,
     Value<String>? rawText,
     Value<String>? cleanName,
+    Value<String?>? brand,
     Value<double>? quantity,
     Value<String>? unit,
     Value<String>? storeCategory,
@@ -1239,6 +1281,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
       listId: listId ?? this.listId,
       rawText: rawText ?? this.rawText,
       cleanName: cleanName ?? this.cleanName,
+      brand: brand ?? this.brand,
       quantity: quantity ?? this.quantity,
       unit: unit ?? this.unit,
       storeCategory: storeCategory ?? this.storeCategory,
@@ -1266,6 +1309,9 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
     }
     if (cleanName.present) {
       map['clean_name'] = Variable<String>(cleanName.value);
+    }
+    if (brand.present) {
+      map['brand'] = Variable<String>(brand.value);
     }
     if (quantity.present) {
       map['quantity'] = Variable<double>(quantity.value);
@@ -1307,6 +1353,7 @@ class LocalItemsCompanion extends UpdateCompanion<ShoppingItemEntity> {
           ..write('listId: $listId, ')
           ..write('rawText: $rawText, ')
           ..write('cleanName: $cleanName, ')
+          ..write('brand: $brand, ')
           ..write('quantity: $quantity, ')
           ..write('unit: $unit, ')
           ..write('storeCategory: $storeCategory, ')
@@ -1725,6 +1772,15 @@ class $LocalLearnedItemsTable extends LocalLearnedItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _brandMeta = const VerificationMeta('brand');
+  @override
+  late final GeneratedColumn<String> brand = GeneratedColumn<String>(
+    'brand',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _preferredStoreMeta = const VerificationMeta(
     'preferredStore',
   );
@@ -1786,6 +1842,7 @@ class $LocalLearnedItemsTable extends LocalLearnedItems
   List<GeneratedColumn> get $columns => [
     normalizedName,
     displayName,
+    brand,
     preferredStore,
     preferredAisle,
     useCount,
@@ -1822,6 +1879,12 @@ class $LocalLearnedItemsTable extends LocalLearnedItems
           data['display_name']!,
           _displayNameMeta,
         ),
+      );
+    }
+    if (data.containsKey('brand')) {
+      context.handle(
+        _brandMeta,
+        brand.isAcceptableOrUnknown(data['brand']!, _brandMeta),
       );
     }
     if (data.containsKey('preferred_store')) {
@@ -1883,6 +1946,10 @@ class $LocalLearnedItemsTable extends LocalLearnedItems
         DriftSqlType.string,
         data['${effectivePrefix}display_name'],
       ),
+      brand: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brand'],
+      ),
       preferredStore: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}preferred_store'],
@@ -1916,6 +1983,7 @@ class LearnedItemEntity extends DataClass
     implements Insertable<LearnedItemEntity> {
   final String normalizedName;
   final String? displayName;
+  final String? brand;
   final String preferredStore;
   final String preferredAisle;
   final int useCount;
@@ -1924,6 +1992,7 @@ class LearnedItemEntity extends DataClass
   const LearnedItemEntity({
     required this.normalizedName,
     this.displayName,
+    this.brand,
     required this.preferredStore,
     required this.preferredAisle,
     required this.useCount,
@@ -1936,6 +2005,9 @@ class LearnedItemEntity extends DataClass
     map['normalized_name'] = Variable<String>(normalizedName);
     if (!nullToAbsent || displayName != null) {
       map['display_name'] = Variable<String>(displayName);
+    }
+    if (!nullToAbsent || brand != null) {
+      map['brand'] = Variable<String>(brand);
     }
     map['preferred_store'] = Variable<String>(preferredStore);
     map['preferred_aisle'] = Variable<String>(preferredAisle);
@@ -1951,6 +2023,9 @@ class LearnedItemEntity extends DataClass
       displayName: displayName == null && nullToAbsent
           ? const Value.absent()
           : Value(displayName),
+      brand: brand == null && nullToAbsent
+          ? const Value.absent()
+          : Value(brand),
       preferredStore: Value(preferredStore),
       preferredAisle: Value(preferredAisle),
       useCount: Value(useCount),
@@ -1967,6 +2042,7 @@ class LearnedItemEntity extends DataClass
     return LearnedItemEntity(
       normalizedName: serializer.fromJson<String>(json['normalizedName']),
       displayName: serializer.fromJson<String?>(json['displayName']),
+      brand: serializer.fromJson<String?>(json['brand']),
       preferredStore: serializer.fromJson<String>(json['preferredStore']),
       preferredAisle: serializer.fromJson<String>(json['preferredAisle']),
       useCount: serializer.fromJson<int>(json['useCount']),
@@ -1980,6 +2056,7 @@ class LearnedItemEntity extends DataClass
     return <String, dynamic>{
       'normalizedName': serializer.toJson<String>(normalizedName),
       'displayName': serializer.toJson<String?>(displayName),
+      'brand': serializer.toJson<String?>(brand),
       'preferredStore': serializer.toJson<String>(preferredStore),
       'preferredAisle': serializer.toJson<String>(preferredAisle),
       'useCount': serializer.toJson<int>(useCount),
@@ -1991,6 +2068,7 @@ class LearnedItemEntity extends DataClass
   LearnedItemEntity copyWith({
     String? normalizedName,
     Value<String?> displayName = const Value.absent(),
+    Value<String?> brand = const Value.absent(),
     String? preferredStore,
     String? preferredAisle,
     int? useCount,
@@ -1999,6 +2077,7 @@ class LearnedItemEntity extends DataClass
   }) => LearnedItemEntity(
     normalizedName: normalizedName ?? this.normalizedName,
     displayName: displayName.present ? displayName.value : this.displayName,
+    brand: brand.present ? brand.value : this.brand,
     preferredStore: preferredStore ?? this.preferredStore,
     preferredAisle: preferredAisle ?? this.preferredAisle,
     useCount: useCount ?? this.useCount,
@@ -2013,6 +2092,7 @@ class LearnedItemEntity extends DataClass
       displayName: data.displayName.present
           ? data.displayName.value
           : this.displayName,
+      brand: data.brand.present ? data.brand.value : this.brand,
       preferredStore: data.preferredStore.present
           ? data.preferredStore.value
           : this.preferredStore,
@@ -2032,6 +2112,7 @@ class LearnedItemEntity extends DataClass
     return (StringBuffer('LearnedItemEntity(')
           ..write('normalizedName: $normalizedName, ')
           ..write('displayName: $displayName, ')
+          ..write('brand: $brand, ')
           ..write('preferredStore: $preferredStore, ')
           ..write('preferredAisle: $preferredAisle, ')
           ..write('useCount: $useCount, ')
@@ -2045,6 +2126,7 @@ class LearnedItemEntity extends DataClass
   int get hashCode => Object.hash(
     normalizedName,
     displayName,
+    brand,
     preferredStore,
     preferredAisle,
     useCount,
@@ -2057,6 +2139,7 @@ class LearnedItemEntity extends DataClass
       (other is LearnedItemEntity &&
           other.normalizedName == this.normalizedName &&
           other.displayName == this.displayName &&
+          other.brand == this.brand &&
           other.preferredStore == this.preferredStore &&
           other.preferredAisle == this.preferredAisle &&
           other.useCount == this.useCount &&
@@ -2067,6 +2150,7 @@ class LearnedItemEntity extends DataClass
 class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
   final Value<String> normalizedName;
   final Value<String?> displayName;
+  final Value<String?> brand;
   final Value<String> preferredStore;
   final Value<String> preferredAisle;
   final Value<int> useCount;
@@ -2076,6 +2160,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
   const LocalLearnedItemsCompanion({
     this.normalizedName = const Value.absent(),
     this.displayName = const Value.absent(),
+    this.brand = const Value.absent(),
     this.preferredStore = const Value.absent(),
     this.preferredAisle = const Value.absent(),
     this.useCount = const Value.absent(),
@@ -2086,6 +2171,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
   LocalLearnedItemsCompanion.insert({
     required String normalizedName,
     this.displayName = const Value.absent(),
+    this.brand = const Value.absent(),
     required String preferredStore,
     required String preferredAisle,
     this.useCount = const Value.absent(),
@@ -2099,6 +2185,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
   static Insertable<LearnedItemEntity> custom({
     Expression<String>? normalizedName,
     Expression<String>? displayName,
+    Expression<String>? brand,
     Expression<String>? preferredStore,
     Expression<String>? preferredAisle,
     Expression<int>? useCount,
@@ -2109,6 +2196,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
     return RawValuesInsertable({
       if (normalizedName != null) 'normalized_name': normalizedName,
       if (displayName != null) 'display_name': displayName,
+      if (brand != null) 'brand': brand,
       if (preferredStore != null) 'preferred_store': preferredStore,
       if (preferredAisle != null) 'preferred_aisle': preferredAisle,
       if (useCount != null) 'use_count': useCount,
@@ -2121,6 +2209,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
   LocalLearnedItemsCompanion copyWith({
     Value<String>? normalizedName,
     Value<String?>? displayName,
+    Value<String?>? brand,
     Value<String>? preferredStore,
     Value<String>? preferredAisle,
     Value<int>? useCount,
@@ -2131,6 +2220,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
     return LocalLearnedItemsCompanion(
       normalizedName: normalizedName ?? this.normalizedName,
       displayName: displayName ?? this.displayName,
+      brand: brand ?? this.brand,
       preferredStore: preferredStore ?? this.preferredStore,
       preferredAisle: preferredAisle ?? this.preferredAisle,
       useCount: useCount ?? this.useCount,
@@ -2148,6 +2238,9 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
     }
     if (displayName.present) {
       map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (brand.present) {
+      map['brand'] = Variable<String>(brand.value);
     }
     if (preferredStore.present) {
       map['preferred_store'] = Variable<String>(preferredStore.value);
@@ -2175,6 +2268,7 @@ class LocalLearnedItemsCompanion extends UpdateCompanion<LearnedItemEntity> {
     return (StringBuffer('LocalLearnedItemsCompanion(')
           ..write('normalizedName: $normalizedName, ')
           ..write('displayName: $displayName, ')
+          ..write('brand: $brand, ')
           ..write('preferredStore: $preferredStore, ')
           ..write('preferredAisle: $preferredAisle, ')
           ..write('useCount: $useCount, ')
@@ -6190,6 +6284,7 @@ typedef $$LocalItemsTableCreateCompanionBuilder =
       required String listId,
       required String rawText,
       required String cleanName,
+      Value<String?> brand,
       Value<double> quantity,
       Value<String> unit,
       required String storeCategory,
@@ -6207,6 +6302,7 @@ typedef $$LocalItemsTableUpdateCompanionBuilder =
       Value<String> listId,
       Value<String> rawText,
       Value<String> cleanName,
+      Value<String?> brand,
       Value<double> quantity,
       Value<String> unit,
       Value<String> storeCategory,
@@ -6263,6 +6359,11 @@ class $$LocalItemsTableFilterComposer
 
   ColumnFilters<String> get cleanName => $composableBuilder(
     column: $table.cleanName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get brand => $composableBuilder(
+    column: $table.brand,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6359,6 +6460,11 @@ class $$LocalItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get quantity => $composableBuilder(
     column: $table.quantity,
     builder: (column) => ColumnOrderings(column),
@@ -6445,6 +6551,9 @@ class $$LocalItemsTableAnnotationComposer
 
   GeneratedColumn<String> get cleanName =>
       $composableBuilder(column: $table.cleanName, builder: (column) => column);
+
+  GeneratedColumn<String> get brand =>
+      $composableBuilder(column: $table.brand, builder: (column) => column);
 
   GeneratedColumn<double> get quantity =>
       $composableBuilder(column: $table.quantity, builder: (column) => column);
@@ -6533,6 +6642,7 @@ class $$LocalItemsTableTableManager
                 Value<String> listId = const Value.absent(),
                 Value<String> rawText = const Value.absent(),
                 Value<String> cleanName = const Value.absent(),
+                Value<String?> brand = const Value.absent(),
                 Value<double> quantity = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<String> storeCategory = const Value.absent(),
@@ -6548,6 +6658,7 @@ class $$LocalItemsTableTableManager
                 listId: listId,
                 rawText: rawText,
                 cleanName: cleanName,
+                brand: brand,
                 quantity: quantity,
                 unit: unit,
                 storeCategory: storeCategory,
@@ -6565,6 +6676,7 @@ class $$LocalItemsTableTableManager
                 required String listId,
                 required String rawText,
                 required String cleanName,
+                Value<String?> brand = const Value.absent(),
                 Value<double> quantity = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 required String storeCategory,
@@ -6580,6 +6692,7 @@ class $$LocalItemsTableTableManager
                 listId: listId,
                 rawText: rawText,
                 cleanName: cleanName,
+                brand: brand,
                 quantity: quantity,
                 unit: unit,
                 storeCategory: storeCategory,
@@ -6881,6 +6994,7 @@ typedef $$LocalLearnedItemsTableCreateCompanionBuilder =
     LocalLearnedItemsCompanion Function({
       required String normalizedName,
       Value<String?> displayName,
+      Value<String?> brand,
       required String preferredStore,
       required String preferredAisle,
       Value<int> useCount,
@@ -6892,6 +7006,7 @@ typedef $$LocalLearnedItemsTableUpdateCompanionBuilder =
     LocalLearnedItemsCompanion Function({
       Value<String> normalizedName,
       Value<String?> displayName,
+      Value<String?> brand,
       Value<String> preferredStore,
       Value<String> preferredAisle,
       Value<int> useCount,
@@ -6916,6 +7031,11 @@ class $$LocalLearnedItemsTableFilterComposer
 
   ColumnFilters<String> get displayName => $composableBuilder(
     column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get brand => $composableBuilder(
+    column: $table.brand,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6964,6 +7084,11 @@ class $$LocalLearnedItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get preferredStore => $composableBuilder(
     column: $table.preferredStore,
     builder: (column) => ColumnOrderings(column),
@@ -7008,6 +7133,9 @@ class $$LocalLearnedItemsTableAnnotationComposer
     column: $table.displayName,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get brand =>
+      $composableBuilder(column: $table.brand, builder: (column) => column);
 
   GeneratedColumn<String> get preferredStore => $composableBuilder(
     column: $table.preferredStore,
@@ -7073,6 +7201,7 @@ class $$LocalLearnedItemsTableTableManager
               ({
                 Value<String> normalizedName = const Value.absent(),
                 Value<String?> displayName = const Value.absent(),
+                Value<String?> brand = const Value.absent(),
                 Value<String> preferredStore = const Value.absent(),
                 Value<String> preferredAisle = const Value.absent(),
                 Value<int> useCount = const Value.absent(),
@@ -7082,6 +7211,7 @@ class $$LocalLearnedItemsTableTableManager
               }) => LocalLearnedItemsCompanion(
                 normalizedName: normalizedName,
                 displayName: displayName,
+                brand: brand,
                 preferredStore: preferredStore,
                 preferredAisle: preferredAisle,
                 useCount: useCount,
@@ -7093,6 +7223,7 @@ class $$LocalLearnedItemsTableTableManager
               ({
                 required String normalizedName,
                 Value<String?> displayName = const Value.absent(),
+                Value<String?> brand = const Value.absent(),
                 required String preferredStore,
                 required String preferredAisle,
                 Value<int> useCount = const Value.absent(),
@@ -7102,6 +7233,7 @@ class $$LocalLearnedItemsTableTableManager
               }) => LocalLearnedItemsCompanion.insert(
                 normalizedName: normalizedName,
                 displayName: displayName,
+                brand: brand,
                 preferredStore: preferredStore,
                 preferredAisle: preferredAisle,
                 useCount: useCount,

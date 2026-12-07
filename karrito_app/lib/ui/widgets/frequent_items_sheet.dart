@@ -89,9 +89,11 @@ class _FrequentItemsSheetState extends ConsumerState<FrequentItemsSheet> {
       }
       if (normalizedQuery.isEmpty) return true;
       final name = item.normalizedName;
+      final brand = ItemTextParser.normalizeProductName(item.brand ?? '');
       final store = ItemTextParser.normalizeProductName(item.preferredStore);
       final aisle = ItemTextParser.normalizeProductName(item.preferredAisle);
       return name.contains(normalizedQuery) ||
+          brand.contains(normalizedQuery) ||
           store.contains(normalizedQuery) ||
           aisle.contains(normalizedQuery);
     }).toList();
@@ -433,7 +435,10 @@ class _FrequentItemsSheetState extends ConsumerState<FrequentItemsSheet> {
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
-                                              '$countLabel · ${item.preferredAisle}',
+                                              (item.brand?.trim().isNotEmpty ??
+                                                      false)
+                                                  ? '${item.brand!.trim()} · ${item.preferredAisle}'
+                                                  : '$countLabel · ${item.preferredAisle}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: theme.textTheme.bodySmall

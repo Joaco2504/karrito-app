@@ -192,6 +192,7 @@ class EditItemResult {
     required this.unit,
     required this.storeCategory,
     required this.aisleName,
+    this.brand,
     this.price,
     this.updatePrice = false,
   }) : isDelete = false;
@@ -202,6 +203,7 @@ class EditItemResult {
       unit = '',
       storeCategory = '',
       aisleName = '',
+      brand = null,
       price = null,
       updatePrice = false,
       isDelete = true;
@@ -212,6 +214,7 @@ class EditItemResult {
   final String unit;
   final String storeCategory;
   final String aisleName;
+  final String? brand;
   final double? price;
   final bool updatePrice;
 }
@@ -247,6 +250,7 @@ class EditItemBottomSheet extends StatefulWidget {
 
 class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   late final TextEditingController _nameController;
+  late final TextEditingController _brandController;
   late final TextEditingController _qtyController;
   late final TextEditingController _priceController;
   late String _selectedUnit;
@@ -258,6 +262,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.item.cleanName);
+    _brandController = TextEditingController(text: widget.item.brand ?? '');
     _qtyController = TextEditingController(
       text: ShareService.formatQuantity(widget.item.quantity),
     );
@@ -277,6 +282,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
   @override
   void dispose() {
     _nameController.dispose();
+    _brandController.dispose();
     _qtyController.dispose();
     _priceController.dispose();
     super.dispose();
@@ -496,6 +502,12 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
     final parsedQty =
         double.tryParse(_qtyController.text.trim().replaceAll(',', '.')) ?? 1.0;
     final safeQty = parsedQty > 0 ? parsedQty : 1.0;
+    final showBrandField = StoreHierarchy.supportsManualBrandField(
+      storeCategory: _selectedStore,
+      aisleName: _selectedAisle,
+    );
+    final trimmedBrand = showBrandField ? _brandController.text.trim() : '';
+    final resolvedBrand = trimmedBrand.isEmpty ? null : trimmedBrand;
     final parsedPrice = widget.showPriceField
         ? CurrencyFormatter.parseArs(_priceController.text)
         : null;
@@ -507,6 +519,7 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
         unit: _selectedUnit,
         storeCategory: _selectedStore,
         aisleName: _selectedAisle,
+        brand: resolvedBrand,
         price: parsedPrice,
         updatePrice: widget.showPriceField,
       ),
@@ -978,6 +991,42 @@ class _EditItemBottomSheetState extends State<EditItemBottomSheet> {
                         setState(() => _selectedAisle = value);
                       },
                     ),
+                    if (StoreHierarchy.supportsManualBrandField(
+                      storeCategory: _selectedStore,
+                      aisleName: _selectedAisle,
+                    )) ...[
+                      const SizedBox(height: 12),
+                      const KarritoFieldLabel(AppStrings.itemBrandLabel),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const ValueKey<String>('edit_item_brand_field'),
+                        controller: _brandController,
+                        textCapitalization: TextCapitalization.words,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: AppStrings.itemBrandHint,
+                          suffixIcon: _brandController.text.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'Limpiar marca',
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: karritoColors.textSecondary,
+                                  ),
+                                  onPressed: () {
+                                    _brandController.clear();
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
                     if (widget.showPriceField) ...[
                       const SizedBox(height: 12),
                       const KarritoFieldLabel(AppStrings.cartPriceLabel),

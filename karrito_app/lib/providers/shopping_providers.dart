@@ -19,6 +19,7 @@ import '../data/services/share_service.dart';
 import '../data/services/subscription_service.dart';
 import '../data/services/sync_service.dart';
 import '../domain/services/currency_formatter.dart';
+import '../domain/services/item_text_parser.dart';
 import 'core_providers.dart';
 
 class AccountStatus {
@@ -124,6 +125,77 @@ final activeListItemsProvider = StreamProvider<List<ShoppingItemEntity>>((ref) {
     return Stream<List<ShoppingItemEntity>>.value(const <ShoppingItemEntity>[]);
   }
   return ref.watch(shoppingRepositoryProvider).watchItemsForList(activeList.id);
+});
+
+/// Filtra los ítems de la lista activa por nombre del producto o marca sin
+/// distinguir mayúsculas ni tildes, priorizando pendientes y orden oficial de
+/// comercios.
+List<ShoppingItemEntity> filterActiveListItems({
+  required List<ShoppingItemEntity> items,
+  required String query,
+}) {
+  final normalizedQuery = ItemTextParser.normalizeProductName(query);
+  if (normalizedQuery.isEmpty) {
+    return items;
+  }
+
+  final matched = items.where((item) {
+    final normalizedName = ItemTextParser.normalizeProductName(item.cleanName);
+    if (normalizedName.contains(normalizedQuery)) return true;
+    final rawBrand = item.brand?.trim() ?? '';
+    if (rawBrand.isNotEmpty) {
+      final normalizedBrand = ItemTextParser.normalizeProductName(rawBrand);
+      if (normalizedBrand.contains(normalizedQuery)) return true;
+    }
+    return false;
+  }).toList();
+
+  matched.sort((a, b) {
+    if (a.isChecked != b.isChecked) {
+      return a.isChecked ? 1 : -1;
+    }
+    final idxA = StoreHierarchy.storeOrder.indexOf(a.storeCategory);
+    final idxB = StoreHierarchy.storeOrder.indexOf(b.storeCategory);
+    final rankA = idxA >= 0 ? idxA : 999;
+    final rankB = idxB >= 0 ? idxB : 999;
+    if (rankA != rankB) return rankA.compareTo(rankB);
+    final aisleCmp = a.aisleName.compareTo(b.aisleName);
+    if (aisleCmp != 0) return aisleCmp;
+    return a.position.compareTo(b.position);
+  });
+
+  return matched;
+}
+
+class ActiveListSearchQueryNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void setQuery(String query) {
+    if (state != query) {
+      state = query;
+    }
+  }
+
+  void clear() {
+    if (state.isNotEmpty) {
+      state = '';
+    }
+  }
+}
+
+final activeListSearchQueryProvider =
+    NotifierProvider<ActiveListSearchQueryNotifier, String>(
+      ActiveListSearchQueryNotifier.new,
+    );
+
+final filteredActiveListItemsProvider = Provider<List<ShoppingItemEntity>>((
+  ref,
+) {
+  final items =
+      ref.watch(activeListItemsProvider).value ?? const <ShoppingItemEntity>[];
+  final query = ref.watch(activeListSearchQueryProvider);
+  return filterActiveListItems(items: items, query: query);
 });
 
 final activeListPendingAiCountProvider = StreamProvider<int>((ref) {
@@ -400,6 +472,9 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     unawaited(
       _sync.syncAll().catchError((Object error, StackTrace stack) {
         debugPrint('Karrito background sync ignored: $error');
+        if (ErrorReporterService.isTransientGatewayError(error)) {
+          return;
+        }
         if (ref.read(isOnlineProvider)) {
           _reportAndShowError(
             error,
@@ -611,6 +686,12 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       }
     } catch (error, stack) {
       debugPrint('Karrito syncNow failed: $error');
+      if (ErrorReporterService.isTransientGatewayError(error)) {
+        if (userTriggered) {
+          _emitFeedback(AppStrings.syncFailedError, isError: true);
+        }
+        return;
+      }
       _reportAndShowError(
         error,
         context: KarritoErrorContext.sync,
@@ -934,6 +1015,8 @@ class ShoppingController extends Notifier<ShoppingUiState> {
     required String unit,
     required String storeCategory,
     required String aisleName,
+    String? brand,
+    bool updateBrand = false,
     double? price,
     bool updatePrice = false,
   }) async {
@@ -945,6 +1028,8 @@ class ShoppingController extends Notifier<ShoppingUiState> {
         unit: unit,
         storeCategory: storeCategory,
         aisleName: aisleName,
+        brand: brand,
+        updateBrand: updateBrand,
         price: price,
         updatePrice: updatePrice,
       );
@@ -1365,6 +1450,10 @@ class ShoppingController extends Notifier<ShoppingUiState> {
       _emitFeedback(AppStrings.pullToRefreshCompletedNotice);
     } catch (error, stack) {
       debugPrint('Karrito pull-to-refresh failed: $error');
+      if (ErrorReporterService.isTransientGatewayError(error)) {
+        _emitFeedback(AppStrings.syncFailedError, isError: true);
+        return;
+      }
       _reportAndShowError(
         error,
         context: KarritoErrorContext.sync,

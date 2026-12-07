@@ -8,6 +8,7 @@ class ProcessedAiItem {
     required this.unit,
     required this.storeCategory,
     required this.aisleName,
+    this.brand,
     this.recipeNote,
   });
 
@@ -16,13 +17,34 @@ class ProcessedAiItem {
   final String unit;
   final String storeCategory;
   final String aisleName;
+  final String? brand;
   final String? recipeNote;
 
   factory ProcessedAiItem.fromJson(Map<String, dynamic> json) {
+    final storeCategory = StoreHierarchy.normalizeStore(
+      json['store_category']?.toString(),
+    );
+    final aisleName = StoreHierarchy.normalizeAisle(
+      storeCategory,
+      json['aisle_name']?.toString(),
+    );
+
+    final rawBrand = json['brand']?.toString().trim();
+    final isFreshCategory = StoreHierarchy.isFreshNoAutoBrand(
+      storeCategory: storeCategory,
+      aisleName: aisleName,
+    );
+    final brand = (!isFreshCategory && rawBrand != null && rawBrand.isNotEmpty)
+        ? rawBrand
+        : null;
+
     final rawName = (json['clean_name'] ?? '').toString().trim();
-    final cleanName = rawName.isEmpty
+    final cleanedWithoutDupBrand = brand != null
+        ? ItemTextParser.stripRedundantBrand(rawName, brand)
+        : rawName;
+    final cleanName = cleanedWithoutDupBrand.isEmpty
         ? 'Producto'
-        : ItemTextParser.toSentenceCase(rawName);
+        : ItemTextParser.toSentenceCase(cleanedWithoutDupBrand);
 
     final rawQty = json['quantity'];
     final parsedQty = rawQty is num
@@ -33,14 +55,6 @@ class ProcessedAiItem {
     final rawUnit = json['unit']?.toString();
     final unit = ItemTextParser.normalizeUnit(rawUnit);
 
-    final storeCategory = StoreHierarchy.normalizeStore(
-      json['store_category']?.toString(),
-    );
-    final aisleName = StoreHierarchy.normalizeAisle(
-      storeCategory,
-      json['aisle_name']?.toString(),
-    );
-
     final rawNote = json['recipe_note']?.toString().trim();
     final recipeNote = (rawNote != null && rawNote.isNotEmpty) ? rawNote : null;
 
@@ -50,6 +64,7 @@ class ProcessedAiItem {
       unit: unit,
       storeCategory: storeCategory,
       aisleName: aisleName,
+      brand: brand,
       recipeNote: recipeNote,
     );
   }

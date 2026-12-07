@@ -317,7 +317,10 @@ void main() {
         expect(find.text(AppStrings.addItemsButton), findsNothing);
 
         // Tapping the left circular '+' button submits typed text cleanly.
-        await tester.enterText(find.byType(TextField), '1 kg pan');
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('smart_input_text_field')),
+          '1 kg pan',
+        );
         await tester.tap(addCircleFinder);
         for (var i = 0; i < 6; i++) {
           await tester.runAsync(
